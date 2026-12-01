@@ -5,7 +5,7 @@ Deliver an end-to-end Fair Housing Act (FHA) & ADA Reasonable Accommodation and 
 
 ## Acceptance Criteria Status
 
-- [ ] **AC1: Core Engine & SQLite Schema (`api/accommodations.py`)**
+- [x] **AC1: Core Engine & SQLite Schema (`api/accommodations.py`)**
   - Table `accommodation_requests` with indexes, foreign keys, enums, seeds, CRUD, verification workflow, decisioning, completion, summaries, and KPIs.
 - [ ] **AC2: Pydantic Validation Schemas & Webhook Events (`api/pydantic_models.py`, `api/db_utils.py`)**
   - Request/response models for accommodation requests, verification, decisions, completion, summaries, metrics, and 6 `accommodation.*` webhook events.
@@ -27,7 +27,7 @@ Deliver an end-to-end Fair Housing Act (FHA) & ADA Reasonable Accommodation and 
 ## Micro-Task Execution Checklist
 
 - [x] Task 1: Define v0.58.0 phase scope in `ROADMAP.md` and `docs/PROGRESS.md`.
-- [ ] Task 2: Implement `api/accommodations.py` (enums, schema, seeds, CRUD, verification, decisioning, completion, summaries, KPIs) with unit tests.
+- [x] Task 2: Implement `api/accommodations.py` (enums, schema, seeds, CRUD, verification, decisioning, completion, summaries, KPIs) with unit tests.
 - [ ] Task 3: Register `accommodation.*` webhook events in `api/db_utils.py` and add Pydantic schemas in `api/pydantic_models.py` with tests.
 - [ ] Task 4: Implement FastAPI endpoints and 1-click session submission in `api/main.py` with route integration tests.
 - [ ] Task 5: Implement RAG prompt grounding and macro variables in `api/tenant_context.py` with tests.
