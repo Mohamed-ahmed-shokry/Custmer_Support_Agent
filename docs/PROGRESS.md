@@ -11,7 +11,7 @@ Deliver an end-to-end Fair Housing Act (FHA) & ADA Reasonable Accommodation and 
   - Request/response models for accommodation requests, verification, decisions, completion, summaries, metrics, and 6 `accommodation.*` webhook events.
 - [x] **AC3: FastAPI Endpoints & 1-Click Session Submission (`api/main.py`)**
   - Endpoints for `/accommodations/*`, `/tenants/{id}/accommodations/summary`, `/units/{id}/accommodations/summary`, and 1-click session submission.
-- [ ] **AC4: Conversational RAG Grounding & Prompt Macros (`api/tenant_context.py`)**
+- [x] **AC4: Conversational RAG Grounding & Prompt Macros (`api/tenant_context.py`)**
   - Context block `[FAIR HOUSING & ADA ACCOMMODATION REQUESTS]` and 5 macro variables (`{accommodation_active_count}`, `{accommodation_latest_title}`, `{accommodation_latest_status}`, `{accommodation_verification_status}`, `{accommodation_response_due}`).
 - [ ] **AC5: Streamlit API Client Helpers (`app/api_utils.py`)**
   - Typed client API wrappers for all accommodation endpoints.
@@ -30,7 +30,7 @@ Deliver an end-to-end Fair Housing Act (FHA) & ADA Reasonable Accommodation and 
 - [x] Task 2: Implement `api/accommodations.py` (enums, schema, seeds, CRUD, verification, decisioning, completion, summaries, KPIs) with unit tests.
 - [x] Task 3: Register `accommodation.*` webhook events in `api/db_utils.py` and add Pydantic schemas in `api/pydantic_models.py` with tests.
 - [x] Task 4: Implement FastAPI endpoints and 1-click session submission in `api/main.py` with route integration tests.
-- [ ] Task 5: Implement RAG prompt grounding and macro variables in `api/tenant_context.py` with tests.
+- [x] Task 5: Implement RAG prompt grounding and macro variables in `api/tenant_context.py` with tests.
 - [ ] Task 6: Implement Streamlit client API helpers in `app/api_utils.py` with tests.
 - [ ] Task 7: Implement Streamlit UI operations board and session widget in `app/sidebar.py` with UI tests.
 - [ ] Task 8: Version bump to `0.58.0` and update documentation.
