@@ -1840,7 +1840,7 @@ Via the API and Streamlit UI, property managers and residents can:
 - [x] Task 8: Version bump to `0.46.0` and documentation updates in `docs/API.md` and `README.md`.
 - [x] Task 9: Final local and remote CI verification, Draft PR delivery, and final delivery report.
 
-## v0.58.0 — Fair Housing & ADA Reasonable Accommodation / Modification Requests Engine (IN PROGRESS)
+## v0.58.0 — Fair Housing & ADA Reasonable Accommodation / Modification Requests Engine (COMPLETED)
 
 Deliver an end-to-end Fair Housing Act (FHA) & ADA Reasonable Accommodation and Physical Unit Modification Requests Engine (`api/accommodations.py`). The system tracks resident accommodation and modification requests (`accommodation_requests` across `assistance_animal`, `accessible_parking`, `physical_unit_modification`, `lease_policy_exception`, `communication_aid`, `transfer_accessible_unit`, and `other`), manages the statutory interactive process and 10-day response SLA (`response_due_date`, `is_response_overdue`), tracks disability-nexus verification status (`not_required`, `pending`, `received`, `verified`, `insufficient`) without storing sensitive medical diagnoses, supports approval, alternative-accommodation offers, denial, and completion workflows, dispatches 6 real-time webhooks (`accommodation.submitted`, `accommodation.verification_requested`, `accommodation.approved`, `accommodation.denied`, `accommodation.completed`, `accommodation.sla_overdue`), grounds active requests into conversational RAG context (`[FAIR HOUSING & ADA ACCOMMODATION REQUESTS]`), resolves 5 compliance macro variables (`{accommodation_active_count}`, `{accommodation_latest_title}`, `{accommodation_latest_status}`, `{accommodation_verification_status}`, `{accommodation_response_due}`), and provides a 3-tab Streamlit operations board plus 1-click resident session submission.
 
@@ -1894,7 +1894,7 @@ Via the API and Streamlit UI, property managers, Fair Housing compliance officer
 - [x] Task 6: Implement Streamlit API client wrappers in `app/api_utils.py` with tests.
 - [x] Task 7: Implement Streamlit 3-tab operations board and session widget in `app/sidebar.py` with UI tests.
 - [x] Task 8: Bump version to `0.58.0` and update `docs/API.md`, `README.md`, `ROADMAP.md`, and `docs/PROGRESS.md`.
-- [ ] Task 9: Final self-review, full local CI-parity verification, remote CI green check, and Draft PR delivery.
+- [x] Task 9: Final self-review, full local CI-parity verification, remote CI green check, and Draft PR delivery.
 
 ## v0.57.0 — Eviction Compliance, Legal Notices, Court Filings & Payment Plan Workouts Engine (COMPLETED)
 
