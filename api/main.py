@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 
 from api import (
     access_control,
+    accommodations,
     amenities,
     announcements,
     assignment,
@@ -147,6 +148,11 @@ from api.pydantic_models import (
     AccessCredentialListResponse,
     AccessCredentialResponse,
     AccessCredentialUpdateRequest,
+    AccommodationCreateRequest,
+    AccommodationItem,
+    AccommodationListResponse,
+    AccommodationMetricsResponse,
+    AccommodationUpdateRequest,
     AgentPerformanceScorecardsResponse,
     AgentScorecardItem,
     AgentWorkloadResponse,
@@ -10029,3 +10035,92 @@ def session_create_payment_plan_route(
         status_code = 404 if "not found" in str(exc).lower() else 400
         raise HTTPException(status_code=status_code, detail=str(exc)) from exc
     return PaymentPlanItem(**created)
+
+
+# --- Fair Housing & ADA Reasonable Accommodation / Modification Routes (v0.58.0) ---
+
+
+@app.get("/accommodations/metrics", response_model=AccommodationMetricsResponse)
+def get_accommodation_metrics_route():
+    """Retrieve portfolio Fair Housing & ADA compliance KPIs."""
+    return AccommodationMetricsResponse(**accommodations.get_accommodation_metrics_summary())
+
+
+@app.post("/accommodations", response_model=AccommodationItem, status_code=201)
+def create_accommodation_route(request: AccommodationCreateRequest):
+    """Create a new Fair Housing / ADA reasonable accommodation or modification request."""
+    try:
+        created = accommodations.create_accommodation_request(
+            unit_id=request.unit_id,
+            tenant_id=request.tenant_id,
+            title=request.title,
+            request_kind=request.request_kind,
+            category=request.category,
+            description=request.description,
+            estimated_cost=request.estimated_cost,
+            cost_bearer=request.cost_bearer,
+            response_due_date=request.response_due_date,
+            interactive_notes=request.interactive_notes,
+        )
+    except ValueError as exc:
+        status_code = 404 if "not found" in str(exc).lower() else 400
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return AccommodationItem(**created)
+
+
+@app.get("/accommodations", response_model=AccommodationListResponse)
+def list_accommodations_route(  # noqa: PLR0913, PLR0917
+    unit_id: str | None = None,
+    tenant_id: str | None = None,
+    status: str | None = None,
+    request_kind: str | None = None,
+    category: str | None = None,
+    overdue_only: bool = False,
+    limit: int = 100,
+):
+    """List Fair Housing / ADA accommodation requests with optional filters."""
+    items = accommodations.list_accommodation_requests(
+        unit_id=unit_id,
+        tenant_id=tenant_id,
+        status=status,
+        request_kind=request_kind,
+        category=category,
+        overdue_only=overdue_only,
+        limit=limit,
+    )
+    return AccommodationListResponse(
+        requests=[AccommodationItem(**i) for i in items],
+        total=len(items),
+    )
+
+
+@app.get("/accommodations/{request_id}", response_model=AccommodationItem)
+def get_accommodation_route(request_id: str):
+    """Retrieve a single Fair Housing / ADA accommodation request by ID."""
+    item = accommodations.get_accommodation_request(request_id)
+    if not item:
+        raise HTTPException(
+            status_code=404, detail=f"Accommodation request not found: {request_id}"
+        )
+    return AccommodationItem(**item)
+
+
+@app.patch("/accommodations/{request_id}", response_model=AccommodationItem)
+def update_accommodation_route(request_id: str, request: AccommodationUpdateRequest):
+    """Update editable fields on a Fair Housing / ADA accommodation request."""
+    try:
+        updated = accommodations.update_accommodation_request(
+            request_id,
+            status=request.status,
+            interactive_notes=request.interactive_notes,
+            estimated_cost=request.estimated_cost,
+            cost_bearer=request.cost_bearer,
+            response_due_date=request.response_due_date,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(
+            status_code=404, detail=f"Accommodation request not found: {request_id}"
+        )
+    return AccommodationItem(**updated)
