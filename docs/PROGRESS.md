@@ -15,9 +15,9 @@ Deliver an end-to-end Fair Housing Act (FHA) & ADA Reasonable Accommodation and 
   - Context block `[FAIR HOUSING & ADA ACCOMMODATION REQUESTS]` and 5 macro variables (`{accommodation_active_count}`, `{accommodation_latest_title}`, `{accommodation_latest_status}`, `{accommodation_verification_status}`, `{accommodation_response_due}`).
 - [x] **AC5: Streamlit API Client Helpers (`app/api_utils.py`)**
   - Typed client API wrappers for all accommodation endpoints.
-- [ ] **AC6: Streamlit UI Operations Board & Session Widget (`app/sidebar.py`)**
+- [x] **AC6: Streamlit UI Operations Board & Session Widget (`app/sidebar.py`)**
   - 3-tab `♿ Fair Housing & ADA` sidebar expander and 1-click session submission widget.
-- [ ] **AC7: Automated Unit & Integration Tests (`tests/`)**
+- [x] **AC7: Automated Unit & Integration Tests (`tests/`)**
   - Full test coverage across engine, models, routes, RAG context, API client, and UI with >= 80% total coverage.
 - [ ] **AC8: Version Bump & Documentation Updates**
   - Version bumped to `0.58.0` in `pyproject.toml` and `api/settings.py`; docs updated in `docs/API.md`, `README.md`, `ROADMAP.md`, and `docs/PROGRESS.md`.
@@ -32,7 +32,7 @@ Deliver an end-to-end Fair Housing Act (FHA) & ADA Reasonable Accommodation and 
 - [x] Task 4: Implement FastAPI endpoints and 1-click session submission in `api/main.py` with route integration tests.
 - [x] Task 5: Implement RAG prompt grounding and macro variables in `api/tenant_context.py` with tests.
 - [x] Task 6: Implement Streamlit client API helpers in `app/api_utils.py` with tests.
-- [ ] Task 7: Implement Streamlit UI operations board and session widget in `app/sidebar.py` with UI tests.
+- [x] Task 7: Implement Streamlit UI operations board and session widget in `app/sidebar.py` with UI tests.
 - [ ] Task 8: Version bump to `0.58.0` and update documentation.
 - [ ] Task 9: Final self-review, local CI-parity verification, remote CI green check, and Draft PR delivery.
 
