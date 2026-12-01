@@ -7,8 +7,9 @@ import secrets
 import sqlite3
 from datetime import UTC
 from enum import StrEnum
+from typing import Any
 
-from api import db_utils
+from api import db_utils, webhooks
 
 
 class RequestKind(StrEnum):
@@ -54,6 +55,16 @@ class CostBearer(StrEnum):
 
 DEFAULT_RESPONSE_SLA_DAYS = 10
 MIN_SEEDED_REQUESTS = 2
+
+OPEN_RESPONSE_STATUSES = {
+    AccommodationStatus.SUBMITTED.value,
+    AccommodationStatus.INTERACTIVE_PROCESS.value,
+    AccommodationStatus.VERIFICATION_REQUESTED.value,
+}
+ACTIVE_ACCOMMODATION_STATUSES = OPEN_RESPONSE_STATUSES | {
+    AccommodationStatus.APPROVED.value,
+    AccommodationStatus.APPROVED_ALTERNATIVE.value,
+}
 
 
 def _generate_request_id() -> str:
@@ -195,3 +206,241 @@ def _seed_accommodations_data(cursor: sqlite3.Cursor) -> None:
                 now_iso,
             ),
         )
+
+
+def _row_to_request(row: sqlite3.Row) -> dict[str, Any]:
+    """Convert a SQLite row into a response dict with computed SLA overdue flag."""
+    d = dict(row)
+    today = _today_str()
+    due_date = str(d.get("response_due_date") or "")
+    status = str(d.get("status") or "")
+    d["estimated_cost"] = float(d.get("estimated_cost") or 0.0)
+    d["is_response_overdue"] = bool(
+        status in OPEN_RESPONSE_STATUSES and due_date and due_date < today
+    )
+    return d
+
+
+def create_accommodation_request(  # noqa: PLR0913
+    *,
+    unit_id: str,
+    tenant_id: str,
+    title: str,
+    request_kind: str = RequestKind.REASONABLE_ACCOMMODATION.value,
+    category: str = AccommodationCategory.OTHER.value,
+    description: str = "",
+    estimated_cost: float = 0.0,
+    cost_bearer: str = CostBearer.NA.value,
+    response_due_date: str | None = None,
+    interactive_notes: str = "",
+) -> dict[str, Any]:
+    """Create a new Fair Housing / ADA reasonable accommodation or modification request."""
+    valid_kinds = {k.value for k in RequestKind}
+    if request_kind not in valid_kinds:
+        raise ValueError(f"Invalid request_kind: {request_kind}")
+
+    valid_categories = {c.value for c in AccommodationCategory}
+    if category not in valid_categories:
+        raise ValueError(f"Invalid category: {category}")
+
+    valid_bearers = {b.value for b in CostBearer}
+    if cost_bearer not in valid_bearers:
+        raise ValueError(f"Invalid cost_bearer: {cost_bearer}")
+
+    clean_title = title.strip()
+    if not clean_title:
+        raise ValueError("title is required")
+
+    if estimated_cost < 0:
+        raise ValueError("estimated_cost must be non-negative")
+
+    conn = db_utils.get_db_connection()
+    try:
+        init_accommodations_db(conn)
+        cursor = conn.cursor()
+
+        cursor.execute("SELECT id FROM units WHERE id = ?", (unit_id,))
+        if not cursor.fetchone():
+            raise ValueError(f"Unit not found: {unit_id}")
+
+        cursor.execute("SELECT id FROM tenants WHERE id = ?", (tenant_id,))
+        if not cursor.fetchone():
+            raise ValueError(f"Tenant not found: {tenant_id}")
+
+        req_id = _generate_request_id()
+        now_iso = _now_iso()
+        due_str = (response_due_date or "").strip() or _compute_due_date(DEFAULT_RESPONSE_SLA_DAYS)
+
+        cursor.execute(
+            """
+            INSERT INTO accommodation_requests (
+                id, unit_id, tenant_id, request_kind, category, title, description,
+                status, verification_status, interactive_notes, estimated_cost,
+                cost_bearer, response_due_date, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                req_id,
+                unit_id,
+                tenant_id,
+                request_kind,
+                category,
+                clean_title,
+                description.strip(),
+                AccommodationStatus.SUBMITTED.value,
+                VerificationStatus.NOT_REQUIRED.value,
+                interactive_notes.strip(),
+                float(estimated_cost),
+                cost_bearer,
+                due_str,
+                now_iso,
+                now_iso,
+            ),
+        )
+        conn.commit()
+        cursor.execute("SELECT * FROM accommodation_requests WHERE id = ?", (req_id,))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
+
+    result = _row_to_request(row)
+    webhooks.dispatch_event(
+        "accommodation.submitted",
+        {
+            "request_id": req_id,
+            "tenant_id": tenant_id,
+            "unit_id": unit_id,
+            "request_kind": request_kind,
+            "category": category,
+            "title": clean_title,
+            "response_due_date": due_str,
+        },
+    )
+    return result
+
+
+def get_accommodation_request(request_id: str) -> dict[str, Any] | None:
+    """Retrieve a single accommodation request by ID."""
+    conn = db_utils.get_db_connection()
+    try:
+        init_accommodations_db(conn)
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM accommodation_requests WHERE id = ?", (request_id,))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
+    return _row_to_request(row) if row else None
+
+
+def list_accommodation_requests(  # noqa: PLR0913
+    *,
+    unit_id: str | None = None,
+    tenant_id: str | None = None,
+    status: str | None = None,
+    request_kind: str | None = None,
+    category: str | None = None,
+    overdue_only: bool = False,
+    limit: int = 100,
+) -> list[dict[str, Any]]:
+    """List accommodation requests with optional filters."""
+    conn = db_utils.get_db_connection()
+    try:
+        init_accommodations_db(conn)
+        cursor = conn.cursor()
+        clauses: list[str] = []
+        params: list[Any] = []
+
+        if unit_id:
+            clauses.append("unit_id = ?")
+            params.append(unit_id)
+        if tenant_id:
+            clauses.append("tenant_id = ?")
+            params.append(tenant_id)
+        if status:
+            clauses.append("status = ?")
+            params.append(status)
+        if request_kind:
+            clauses.append("request_kind = ?")
+            params.append(request_kind)
+        if category:
+            clauses.append("category = ?")
+            params.append(category)
+
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        sql = f"SELECT * FROM accommodation_requests {where_sql} ORDER BY created_at DESC LIMIT ?"
+        params.append(max(1, min(limit, 500)))
+        cursor.execute(sql, params)
+        rows = cursor.fetchall()
+    finally:
+        conn.close()
+
+    items = [_row_to_request(r) for r in rows]
+    if overdue_only:
+        items = [item for item in items if item["is_response_overdue"]]
+    return items
+
+
+def update_accommodation_request(  # noqa: PLR0913
+    request_id: str,
+    *,
+    status: str | None = None,
+    interactive_notes: str | None = None,
+    estimated_cost: float | None = None,
+    cost_bearer: str | None = None,
+    response_due_date: str | None = None,
+) -> dict[str, Any] | None:
+    """Update editable fields on an accommodation request."""
+    valid_statuses = {s.value for s in AccommodationStatus}
+    if status is not None and status not in valid_statuses:
+        raise ValueError(f"Invalid status: {status}")
+
+    valid_bearers = {b.value for b in CostBearer}
+    if cost_bearer is not None and cost_bearer not in valid_bearers:
+        raise ValueError(f"Invalid cost_bearer: {cost_bearer}")
+
+    if estimated_cost is not None and estimated_cost < 0:
+        raise ValueError("estimated_cost must be non-negative")
+
+    conn = db_utils.get_db_connection()
+    try:
+        init_accommodations_db(conn)
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM accommodation_requests WHERE id = ?", (request_id,))
+        existing = cursor.fetchone()
+        if not existing:
+            return None
+
+        updates: list[str] = []
+        params: list[Any] = []
+        if status is not None:
+            updates.append("status = ?")
+            params.append(status)
+        if interactive_notes is not None:
+            updates.append("interactive_notes = ?")
+            params.append(interactive_notes.strip())
+        if estimated_cost is not None:
+            updates.append("estimated_cost = ?")
+            params.append(float(estimated_cost))
+        if cost_bearer is not None:
+            updates.append("cost_bearer = ?")
+            params.append(cost_bearer)
+        if response_due_date is not None:
+            updates.append("response_due_date = ?")
+            params.append(response_due_date.strip())
+
+        if updates:
+            updates.append("updated_at = ?")
+            params.append(_now_iso())
+            params.append(request_id)
+            cursor.execute(
+                f"UPDATE accommodation_requests SET {', '.join(updates)} WHERE id = ?",
+                params,
+            )
+            conn.commit()
+
+        cursor.execute("SELECT * FROM accommodation_requests WHERE id = ?", (request_id,))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
+
+    return _row_to_request(row) if row else None
