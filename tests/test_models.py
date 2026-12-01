@@ -9,6 +9,14 @@ from api.pydantic_models import (
     AccessCredentialListResponse,
     AccessCredentialResponse,
     AccessCredentialUpdateRequest,
+    AccommodationCompleteRequest,
+    AccommodationCreateRequest,
+    AccommodationDecisionRequest,
+    AccommodationEntitySummaryResponse,
+    AccommodationMetricsResponse,
+    AccommodationRecordVerificationRequest,
+    AccommodationUpdateRequest,
+    AccommodationVerificationRequest,
     AgentPerformanceScorecardsResponse,
     AgentScorecardItem,
     AgentWorkloadItem,
@@ -250,6 +258,7 @@ from api.pydantic_models import (
     SessionSendPMEntryNoticeRequest,
     SessionServeNoticeRequest,
     SessionSLAStatusResponse,
+    SessionSubmitAccommodationRequest,
     SessionSubmitApplicationRequest,
     SessionSubmitInsuranceRequest,
     SessionSubmitSubletRequest,
@@ -3919,3 +3928,54 @@ def test_eviction_compliance_models():
         total_arrears=expected_arrears, next_due_date="2099-08-01"
     )
     assert s_plan.total_arrears == expected_arrears
+
+
+def test_accommodations_models():
+    """Verify Fair Housing & ADA accommodation Pydantic models validation."""
+    expected_cost = 250.0
+    expected_rate = 100.0
+
+    c_req = AccommodationCreateRequest(
+        unit_id="unit_101",
+        tenant_id="tenant_1",
+        title="Accessible Parking Stall",
+        category="accessible_parking",
+        estimated_cost=expected_cost,
+        cost_bearer="landlord",
+    )
+    assert c_req.request_kind == "reasonable_accommodation"
+    assert c_req.estimated_cost == expected_cost
+
+    u_req = AccommodationUpdateRequest(status="interactive_process", estimated_cost=expected_cost)
+    assert u_req.status == "interactive_process"
+
+    v_req = AccommodationVerificationRequest(
+        verification_provider_type="licensed_healthcare_provider"
+    )
+    assert v_req.verification_provider_type == "licensed_healthcare_provider"
+
+    rv_req = AccommodationRecordVerificationRequest(verification_status="verified")
+    assert rv_req.verification_status == "verified"
+
+    d_req = AccommodationDecisionRequest(
+        decision="approved_alternative",
+        alternative_offered="Reserved stall A-02",
+    )
+    assert d_req.decision == "approved_alternative"
+
+    comp_req = AccommodationCompleteRequest(completion_notes="Signage installed")
+    assert comp_req.completion_notes == "Signage installed"
+
+    summary = AccommodationEntitySummaryResponse(tenant_id="tenant_1", active_requests=1)
+    assert summary.active_requests == 1
+
+    metrics = AccommodationMetricsResponse(
+        total_requests=2, approval_rate_pct=expected_rate, sla_compliance_rate_pct=expected_rate
+    )
+    assert metrics.sla_compliance_rate_pct == expected_rate
+
+    s_req = SessionSubmitAccommodationRequest(
+        title="ESA Pet Rent Waiver",
+        category="assistance_animal",
+    )
+    assert s_req.category == "assistance_animal"
