@@ -444,3 +444,253 @@ def update_accommodation_request(  # noqa: PLR0913
         conn.close()
 
     return _row_to_request(row) if row else None
+
+
+def request_verification(
+    request_id: str,
+    *,
+    verification_provider_type: str = "",
+    interactive_notes: str = "",
+) -> dict[str, Any] | None:
+    """Request third-party disability/nexus verification (without collecting medical diagnoses)."""
+    conn = db_utils.get_db_connection()
+    try:
+        init_accommodations_db(conn)
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM accommodation_requests WHERE id = ?", (request_id,))
+        existing = cursor.fetchone()
+        if not existing:
+            return None
+
+        now_iso = _now_iso()
+        merged_notes = interactive_notes.strip() or str(existing["interactive_notes"] or "")
+        provider = verification_provider_type.strip() or str(
+            existing["verification_provider_type"] or ""
+        )
+
+        cursor.execute(
+            """
+            UPDATE accommodation_requests
+            SET status = ?, verification_status = ?, verification_provider_type = ?,
+                interactive_notes = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                AccommodationStatus.VERIFICATION_REQUESTED.value,
+                VerificationStatus.PENDING.value,
+                provider,
+                merged_notes,
+                now_iso,
+                request_id,
+            ),
+        )
+        conn.commit()
+        cursor.execute("SELECT * FROM accommodation_requests WHERE id = ?", (request_id,))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
+
+    result = _row_to_request(row)
+    webhooks.dispatch_event(
+        "accommodation.verification_requested",
+        {
+            "request_id": request_id,
+            "tenant_id": result["tenant_id"],
+            "unit_id": result["unit_id"],
+            "verification_provider_type": result["verification_provider_type"],
+        },
+    )
+    return result
+
+
+def record_verification(
+    request_id: str,
+    *,
+    verification_status: str,
+    verification_provider_type: str = "",
+    interactive_notes: str = "",
+) -> dict[str, Any] | None:
+    """Record third-party verification receipt/outcome and advance interactive process."""
+    valid_v = {v.value for v in VerificationStatus}
+    if verification_status not in valid_v:
+        raise ValueError(f"Invalid verification_status: {verification_status}")
+
+    conn = db_utils.get_db_connection()
+    try:
+        init_accommodations_db(conn)
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM accommodation_requests WHERE id = ?", (request_id,))
+        existing = cursor.fetchone()
+        if not existing:
+            return None
+
+        now_iso = _now_iso()
+        provider = verification_provider_type.strip() or str(
+            existing["verification_provider_type"] or ""
+        )
+        merged_notes = interactive_notes.strip() or str(existing["interactive_notes"] or "")
+        next_status = str(existing["status"])
+        if verification_status in {
+            VerificationStatus.RECEIVED.value,
+            VerificationStatus.VERIFIED.value,
+        } and next_status in {
+            AccommodationStatus.SUBMITTED.value,
+            AccommodationStatus.VERIFICATION_REQUESTED.value,
+        }:
+            next_status = AccommodationStatus.INTERACTIVE_PROCESS.value
+
+        cursor.execute(
+            """
+            UPDATE accommodation_requests
+            SET status = ?, verification_status = ?, verification_provider_type = ?,
+                interactive_notes = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                next_status,
+                verification_status,
+                provider,
+                merged_notes,
+                now_iso,
+                request_id,
+            ),
+        )
+        conn.commit()
+        cursor.execute("SELECT * FROM accommodation_requests WHERE id = ?", (request_id,))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
+
+    return _row_to_request(row) if row else None
+
+
+def decide_accommodation_request(
+    request_id: str,
+    *,
+    decision: str,
+    decision_notes: str = "",
+    alternative_offered: str = "",
+) -> dict[str, Any] | None:
+    """Record a Fair Housing determination (approved, approved_alternative, or denied)."""
+    allowed = {
+        AccommodationStatus.APPROVED.value,
+        AccommodationStatus.APPROVED_ALTERNATIVE.value,
+        AccommodationStatus.DENIED.value,
+    }
+    if decision not in allowed:
+        raise ValueError(f"Invalid decision: {decision}")
+
+    if (
+        decision == AccommodationStatus.APPROVED_ALTERNATIVE.value
+        and not alternative_offered.strip()
+    ):
+        raise ValueError("alternative_offered is required when decision is approved_alternative")
+
+    conn = db_utils.get_db_connection()
+    try:
+        init_accommodations_db(conn)
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM accommodation_requests WHERE id = ?", (request_id,))
+        existing = cursor.fetchone()
+        if not existing:
+            return None
+
+        now_iso = _now_iso()
+        cursor.execute(
+            """
+            UPDATE accommodation_requests
+            SET status = ?, decision_notes = ?, alternative_offered = ?,
+                decided_at = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                decision,
+                decision_notes.strip(),
+                alternative_offered.strip(),
+                now_iso,
+                now_iso,
+                request_id,
+            ),
+        )
+        conn.commit()
+        cursor.execute("SELECT * FROM accommodation_requests WHERE id = ?", (request_id,))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
+
+    result = _row_to_request(row)
+    event_type = (
+        "accommodation.denied"
+        if decision == AccommodationStatus.DENIED.value
+        else "accommodation.approved"
+    )
+    webhooks.dispatch_event(
+        event_type,
+        {
+            "request_id": request_id,
+            "tenant_id": result["tenant_id"],
+            "unit_id": result["unit_id"],
+            "decision": decision,
+            "alternative_offered": result["alternative_offered"],
+        },
+    )
+    return result
+
+
+def complete_accommodation_request(
+    request_id: str,
+    *,
+    completion_notes: str = "",
+) -> dict[str, Any] | None:
+    """Mark an approved accommodation or physical modification as completed."""
+    conn = db_utils.get_db_connection()
+    try:
+        init_accommodations_db(conn)
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM accommodation_requests WHERE id = ?", (request_id,))
+        existing = cursor.fetchone()
+        if not existing:
+            return None
+
+        current_status = str(existing["status"])
+        if current_status not in {
+            AccommodationStatus.APPROVED.value,
+            AccommodationStatus.APPROVED_ALTERNATIVE.value,
+        }:
+            raise ValueError(
+                f"Only approved requests can be completed (current status: {current_status})"
+            )
+
+        now_iso = _now_iso()
+        notes = completion_notes.strip() or str(existing["decision_notes"] or "")
+        cursor.execute(
+            """
+            UPDATE accommodation_requests
+            SET status = ?, decision_notes = ?, completed_at = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                AccommodationStatus.COMPLETED.value,
+                notes,
+                now_iso,
+                now_iso,
+                request_id,
+            ),
+        )
+        conn.commit()
+        cursor.execute("SELECT * FROM accommodation_requests WHERE id = ?", (request_id,))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
+
+    result = _row_to_request(row)
+    webhooks.dispatch_event(
+        "accommodation.completed",
+        {
+            "request_id": request_id,
+            "tenant_id": result["tenant_id"],
+            "unit_id": result["unit_id"],
+            "completed_at": result["completed_at"],
+        },
+    )
+    return result
