@@ -694,3 +694,97 @@ def complete_accommodation_request(
         },
     )
     return result
+
+
+def _summarize_entity_requests(items: list[dict[str, Any]]) -> dict[str, Any]:
+    """Compute common summary counts for a tenant or unit's accommodation requests."""
+    active = [i for i in items if i["status"] in ACTIVE_ACCOMMODATION_STATUSES]
+    overdue = [i for i in items if i["is_response_overdue"]]
+    approved = [
+        i
+        for i in items
+        if i["status"]
+        in {
+            AccommodationStatus.APPROVED.value,
+            AccommodationStatus.APPROVED_ALTERNATIVE.value,
+            AccommodationStatus.COMPLETED.value,
+        }
+    ]
+    return {
+        "total_requests": len(items),
+        "active_requests": len(active),
+        "overdue_requests": len(overdue),
+        "approved_or_completed": len(approved),
+        "latest_request": items[0] if items else None,
+        "requests": items,
+    }
+
+
+def get_tenant_accommodations_summary(tenant_id: str) -> dict[str, Any]:
+    """Return Fair Housing / ADA accommodation summary for a specific tenant."""
+    items = list_accommodation_requests(tenant_id=tenant_id, limit=200)
+    summary = _summarize_entity_requests(items)
+    summary["tenant_id"] = tenant_id
+    return summary
+
+
+def get_unit_accommodations_summary(unit_id: str) -> dict[str, Any]:
+    """Return Fair Housing / ADA accommodation summary for a specific unit."""
+    items = list_accommodation_requests(unit_id=unit_id, limit=200)
+    summary = _summarize_entity_requests(items)
+    summary["unit_id"] = unit_id
+    return summary
+
+
+def get_accommodation_metrics_summary() -> dict[str, Any]:
+    """Compute portfolio-wide Fair Housing / ADA compliance KPIs."""
+    items = list_accommodation_requests(limit=500)
+    total = len(items)
+    open_items = [i for i in items if i["status"] in OPEN_RESPONSE_STATUSES]
+    overdue_items = [i for i in items if i["is_response_overdue"]]
+    pending_verif = [
+        i for i in items if i["verification_status"] == VerificationStatus.PENDING.value
+    ]
+    approved_items = [
+        i
+        for i in items
+        if i["status"]
+        in {
+            AccommodationStatus.APPROVED.value,
+            AccommodationStatus.APPROVED_ALTERNATIVE.value,
+            AccommodationStatus.COMPLETED.value,
+        }
+    ]
+    denied_items = [i for i in items if i["status"] == AccommodationStatus.DENIED.value]
+    completed_items = [i for i in items if i["status"] == AccommodationStatus.COMPLETED.value]
+    decided_total = len(approved_items) + len(denied_items)
+
+    approval_rate_pct = (
+        round((len(approved_items) / decided_total) * 100.0, 1) if decided_total > 0 else 0.0
+    )
+    sla_compliant_count = total - len(overdue_items)
+    sla_compliance_rate_pct = (
+        round((sla_compliant_count / total) * 100.0, 1) if total > 0 else 100.0
+    )
+
+    by_category: dict[str, int] = {}
+    by_status: dict[str, int] = {}
+    for item in items:
+        cat = str(item["category"])
+        st = str(item["status"])
+        by_category[cat] = by_category.get(cat, 0) + 1
+        by_status[st] = by_status.get(st, 0) + 1
+
+    return {
+        "total_requests": total,
+        "open_requests": len(open_items),
+        "overdue_slas": len(overdue_items),
+        "pending_verifications": len(pending_verif),
+        "approved_requests": len(approved_items),
+        "denied_requests": len(denied_items),
+        "completed_requests": len(completed_items),
+        "approval_rate_pct": approval_rate_pct,
+        "sla_compliance_rate_pct": sla_compliance_rate_pct,
+        "by_category": by_category,
+        "by_status": by_status,
+    }
