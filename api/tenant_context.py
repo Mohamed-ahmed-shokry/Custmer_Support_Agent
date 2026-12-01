@@ -11,6 +11,7 @@ from typing import Any
 
 from api import (
     access_control,
+    accommodations,
     amenities,
     announcements,
     evictions,
@@ -1582,6 +1583,14 @@ def build_tenant_rag_context(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917
     elif resolved_unit_id:
         eviction_summary = evictions.get_unit_eviction_summary(resolved_unit_id)
 
+    accommodation_summary: dict[str, Any] | None = None
+    if resolved_tenant_id:
+        accommodation_summary = accommodations.get_tenant_accommodations_summary(
+            resolved_tenant_id
+        )
+    elif resolved_unit_id:
+        accommodation_summary = accommodations.get_unit_accommodations_summary(resolved_unit_id)
+
     if (
         not tenant
         and not unit
@@ -1725,6 +1734,12 @@ def build_tenant_rag_context(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917
         if lines:
             lines.append("")
         lines.extend(eviction_lines)
+
+    accommodation_lines = _format_accommodation_lines(accommodation_summary)
+    if accommodation_lines:
+        if lines:
+            lines.append("")
+        lines.extend(accommodation_lines)
 
     return "\n".join(lines)
 
@@ -2016,6 +2031,57 @@ def _extract_eviction_vars(eviction_summary: dict[str, Any] | None) -> dict[str,
     if primary_plan:
         vars_dict["payment_plan_status"] = str(primary_plan.get("status") or "none")
         vars_dict["payment_plan_next_due"] = str(primary_plan.get("next_due_date") or "none")
+    return vars_dict
+
+
+def _format_accommodation_lines(accommodation_summary: dict[str, Any] | None) -> list[str]:
+    """Format resident Fair Housing & ADA accommodation requests for prompt grounding."""
+    if not accommodation_summary or not accommodation_summary.get("total_requests"):
+        return []
+    lines = ["[FAIR HOUSING & ADA ACCOMMODATION REQUESTS]"]
+    lines.append(
+        f"Active Requests: {accommodation_summary.get('active_requests', 0)} "
+        f"| Total Requests: {accommodation_summary.get('total_requests', 0)} "
+        f"| Overdue SLAs: {accommodation_summary.get('overdue_requests', 0)}"
+    )
+    latest = accommodation_summary.get("latest_request")
+    if latest:
+        lines.append(
+            f"Latest Request ({latest.get('id')}): {latest.get('title')} "
+            f"| Status: {str(latest.get('status', 'none')).upper()} "
+            f"| Verification: {str(latest.get('verification_status', 'none')).upper()} "
+            f"| Response Due: {latest.get('response_due_date') or 'N/A'}"
+        )
+    lines.append("[END FAIR HOUSING & ADA ACCOMMODATION REQUESTS]")
+    return lines
+
+
+def _extract_accommodation_vars(
+    accommodation_summary: dict[str, Any] | None,
+) -> dict[str, str]:
+    """Extract Fair Housing & ADA accommodation macro variables."""
+    vars_dict: dict[str, str] = {
+        "accommodation_active_count": "0",
+        "accommodation_latest_title": "none",
+        "accommodation_latest_status": "none",
+        "accommodation_verification_status": "none",
+        "accommodation_response_due": "none",
+    }
+    if not accommodation_summary:
+        return vars_dict
+    vars_dict["accommodation_active_count"] = str(
+        accommodation_summary.get("active_requests", 0)
+    )
+    latest = accommodation_summary.get("latest_request")
+    if latest:
+        vars_dict["accommodation_latest_title"] = str(latest.get("title") or "none")
+        vars_dict["accommodation_latest_status"] = str(latest.get("status") or "none")
+        vars_dict["accommodation_verification_status"] = str(
+            latest.get("verification_status") or "none"
+        )
+        vars_dict["accommodation_response_due"] = str(
+            latest.get("response_due_date") or "none"
+        )
     return vars_dict
 
 
@@ -2320,5 +2386,16 @@ def extract_tenant_macro_variables(  # noqa: PLR0912, PLR0915
     elif resolved_unit_id:
         t_eviction_summary = evictions.get_unit_eviction_summary(resolved_unit_id)
     variables.update(_extract_eviction_vars(t_eviction_summary))
+
+    t_accommodation_summary: dict[str, Any] | None = None
+    if resolved_tenant_id:
+        t_accommodation_summary = accommodations.get_tenant_accommodations_summary(
+            resolved_tenant_id
+        )
+    elif resolved_unit_id:
+        t_accommodation_summary = accommodations.get_unit_accommodations_summary(
+            resolved_unit_id
+        )
+    variables.update(_extract_accommodation_vars(t_accommodation_summary))
 
     return variables
