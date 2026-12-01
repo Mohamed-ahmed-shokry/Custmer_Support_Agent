@@ -1886,14 +1886,14 @@ Via the API and Streamlit UI, property managers, Fair Housing compliance officer
 - End-to-end verification: Exercise full intake -> verification -> approval -> completion lifecycle via FastAPI TestClient and Streamlit FakeStreamlit harness.
 
 ### Micro-Task Breakdown
-- [ ] Task 1: Define v0.58.0 phase scope in `ROADMAP.md` and `docs/PROGRESS.md`.
-- [ ] Task 2: Implement `api/accommodations.py` (enums, schema, seeds, CRUD, verification, decisioning, completion, summaries, KPIs) with unit tests.
-- [ ] Task 3: Register `accommodation.*` webhook events in `api/db_utils.py` and add Pydantic models in `api/pydantic_models.py` with tests.
-- [ ] Task 4: Implement FastAPI endpoints and 1-click session submission in `api/main.py` with route integration tests.
-- [ ] Task 5: Implement RAG prompt grounding and macro variable resolution in `api/tenant_context.py` with tests.
-- [ ] Task 6: Implement Streamlit API client wrappers in `app/api_utils.py` with tests.
-- [ ] Task 7: Implement Streamlit 3-tab operations board and session widget in `app/sidebar.py` with UI tests.
-- [ ] Task 8: Bump version to `0.58.0` and update `docs/API.md`, `README.md`, `ROADMAP.md`, and `docs/PROGRESS.md`.
+- [x] Task 1: Define v0.58.0 phase scope in `ROADMAP.md` and `docs/PROGRESS.md`.
+- [x] Task 2: Implement `api/accommodations.py` (enums, schema, seeds, CRUD, verification, decisioning, completion, summaries, KPIs) with unit tests.
+- [x] Task 3: Register `accommodation.*` webhook events in `api/db_utils.py` and add Pydantic models in `api/pydantic_models.py` with tests.
+- [x] Task 4: Implement FastAPI endpoints and 1-click session submission in `api/main.py` with route integration tests.
+- [x] Task 5: Implement RAG prompt grounding and macro variable resolution in `api/tenant_context.py` with tests.
+- [x] Task 6: Implement Streamlit API client wrappers in `app/api_utils.py` with tests.
+- [x] Task 7: Implement Streamlit 3-tab operations board and session widget in `app/sidebar.py` with UI tests.
+- [x] Task 8: Bump version to `0.58.0` and update `docs/API.md`, `README.md`, `ROADMAP.md`, and `docs/PROGRESS.md`.
 - [ ] Task 9: Final self-review, full local CI-parity verification, remote CI green check, and Draft PR delivery.
 
 ## v0.57.0 — Eviction Compliance, Legal Notices, Court Filings & Payment Plan Workouts Engine (COMPLETED)
