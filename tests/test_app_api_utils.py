@@ -4463,3 +4463,80 @@ def test_evictions_client_api_utils_errors(monkeypatch):
     assert api_utils.get_tenant_eviction_summary_api("tenant_1") is None
     assert api_utils.session_serve_notice_api("s1", {}) is None
     assert api_utils.session_create_payment_plan_api("s1", {}) is None
+
+
+def test_accommodations_client_api_utils(monkeypatch):
+    """Verify Fair Housing & ADA accommodation API client helpers."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(api_utils, "st", fake_st)
+
+    class AccommodationRouter:
+        def get(self, url, **kwargs):
+            routes = [
+                (
+                    "/accommodations/metrics",
+                    200,
+                    {"total_requests": 2, "sla_compliance_rate_pct": 100.0},
+                ),
+                ("/accommodations", 200, {"requests": [{"id": "acc_1"}], "total": 1}),
+                ("/accommodations/summary", 200, {"tenant_id": "tenant_1", "active_requests": 1}),
+            ]
+            for suffix, code, payload in routes:
+                if url.endswith(suffix):
+                    return FakeResponse(code, payload)
+            return FakeResponse(404, {"detail": "Not found"})
+
+        def post(self, url, **kwargs):
+            routes = [
+                ("/accommodations", 201, {"id": "acc_new"}),
+                ("/accommodations/submit", 201, {"id": "acc_sess"}),
+                ("/request-verification", 200, {"id": "acc_1", "status": "verification_requested"}),
+                ("/verify", 200, {"id": "acc_1", "verification_status": "verified"}),
+                ("/decision", 200, {"id": "acc_1", "status": "approved"}),
+                ("/complete", 200, {"id": "acc_1", "status": "completed"}),
+            ]
+            for suffix, code, payload in routes:
+                if url.endswith(suffix):
+                    return FakeResponse(code, payload)
+            return FakeResponse(400, {"detail": "Bad request"})
+
+    monkeypatch.setattr(api_utils, "requests", AccommodationRouter())
+
+    expected_total = 2
+    assert api_utils.get_accommodation_metrics_api()["total_requests"] == expected_total
+    assert api_utils.create_accommodation_request_api({"title": "Ramp"})["id"] == "acc_new"
+    assert len(api_utils.list_accommodation_requests_api(tenant_id="tenant_1")) == 1
+    assert (
+        api_utils.request_accommodation_verification_api("acc_1")["status"]
+        == "verification_requested"
+    )
+    assert (
+        api_utils.record_accommodation_verification_api(
+            "acc_1", {"verification_status": "verified"}
+        )["verification_status"]
+        == "verified"
+    )
+    assert (
+        api_utils.decide_accommodation_request_api("acc_1", {"decision": "approved"})["status"]
+        == "approved"
+    )
+    assert api_utils.complete_accommodation_request_api("acc_1")["status"] == "completed"
+    assert api_utils.get_tenant_accommodations_summary_api("tenant_1")["active_requests"] == 1
+    assert api_utils.session_submit_accommodation_api("s1", {"title": "ESA"})["id"] == "acc_sess"
+
+
+def test_accommodations_client_api_utils_errors(monkeypatch):
+    """Verify error handling and network exceptions in accommodation API helpers."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(api_utils, "st", fake_st)
+    monkeypatch.setattr(api_utils, "requests", BoomRequests())
+
+    assert api_utils.get_accommodation_metrics_api() is None
+    assert api_utils.create_accommodation_request_api({}) is None
+    assert api_utils.list_accommodation_requests_api() == []
+    assert api_utils.request_accommodation_verification_api("acc_1") is None
+    assert api_utils.record_accommodation_verification_api("acc_1", {}) is None
+    assert api_utils.decide_accommodation_request_api("acc_1", {}) is None
+    assert api_utils.complete_accommodation_request_api("acc_1") is None
+    assert api_utils.get_tenant_accommodations_summary_api("tenant_1") is None
+    assert api_utils.session_submit_accommodation_api("s1", {}) is None
