@@ -5842,3 +5842,72 @@ def test_session_eviction_widget_ui(monkeypatch):
     tenant = {"id": "tenant_1", "first_name": "Sarah", "unit_id": "unit_101"}
     sidebar._render_session_eviction_widget("sess_evc_ui", tenant)
     assert fake_st.errors == []
+
+
+def test_accommodations_board_ui(monkeypatch):
+    """Verify rendering of Fair Housing & ADA sidebar board."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(sidebar, "st", fake_st)
+
+    monkeypatch.setattr(
+        sidebar,
+        "list_accommodation_requests_api",
+        lambda **kw: [
+            {
+                "id": "acc_1",
+                "unit_id": "unit_101",
+                "title": "Reserved Accessible Parking",
+                "status": "interactive_process",
+                "verification_status": "verified",
+                "response_due_date": "2099-06-20",
+                "is_response_overdue": False,
+            },
+            {
+                "id": "acc_2",
+                "unit_id": "unit_102",
+                "title": "Bathroom Grab Bars",
+                "status": "approved",
+                "verification_status": "not_required",
+                "response_due_date": "2099-06-25",
+                "is_response_overdue": False,
+            },
+        ],
+    )
+    monkeypatch.setattr(
+        sidebar,
+        "get_accommodation_metrics_api",
+        lambda: {
+            "total_requests": 2,
+            "open_requests": 1,
+            "overdue_slas": 0,
+            "pending_verifications": 0,
+            "approved_requests": 1,
+            "completed_requests": 0,
+            "approval_rate_pct": 100.0,
+            "sla_compliance_rate_pct": 100.0,
+        },
+    )
+
+    sidebar._render_accommodations_board()
+    assert fake_st.errors == []
+
+
+def test_session_accommodation_widget_ui(monkeypatch):
+    """Verify rendering of 1-click resident session Fair Housing & ADA quick request widget."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(sidebar, "st", fake_st)
+
+    monkeypatch.setattr(
+        sidebar,
+        "get_tenant_accommodations_summary_api",
+        lambda tid: {
+            "tenant_id": tid,
+            "total_requests": 1,
+            "active_requests": 1,
+            "overdue_requests": 0,
+        },
+    )
+
+    tenant = {"id": "tenant_1", "first_name": "Sarah", "unit_id": "unit_101"}
+    sidebar._render_session_accommodation_widget("sess_acc_ui", tenant)
+    assert fake_st.errors == []
