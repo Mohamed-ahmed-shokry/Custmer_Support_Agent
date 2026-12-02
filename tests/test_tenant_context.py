@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from api import (
     access_control,
+    accommodations,
     amenities,
     announcements,
     db_utils,
@@ -1187,6 +1188,36 @@ def test_evictions_rag_context_and_macros():
         "Hi {customer_name}, case status is {eviction_case_status} (cure deadline "
         "{eviction_cure_deadline}, arrears {eviction_arrears_amount}). Payment plan is "
         "{payment_plan_status}, next due {payment_plan_next_due}."
+    )
+    rendered, unresolved = render_template(template, session_id=sid)
+    assert unresolved == []
+    assert "Sarah Connor" in rendered
+
+
+def test_accommodations_rag_context_and_macros():
+    """Verify Fair Housing & ADA accommodations RAG context and macro resolution."""
+    sid = "sess-acc-context"
+    db_utils.insert_application_logs(
+        sid, "ADA parking", "Checking my accessible parking request", "gpt-4o"
+    )
+    db_utils.link_session_tenant(sid, tenant_id="tenant_1")
+    accommodations.init_accommodations_db()
+
+    context = build_tenant_rag_context(session_id=sid)
+    assert "[FAIR HOUSING & ADA ACCOMMODATION REQUESTS]" in context
+    assert "Active Requests:" in context
+
+    variables = extract_tenant_macro_variables(session_id=sid)
+    assert "accommodation_active_count" in variables
+    assert "accommodation_latest_title" in variables
+    assert "accommodation_latest_status" in variables
+    assert "accommodation_verification_status" in variables
+    assert "accommodation_response_due" in variables
+
+    template = (
+        "Hi {customer_name}, you have {accommodation_active_count} active request(s): "
+        "{accommodation_latest_title} (status: {accommodation_latest_status}, "
+        "verification: {accommodation_verification_status}, due: {accommodation_response_due})."
     )
     rendered, unresolved = render_template(template, session_id=sid)
     assert unresolved == []

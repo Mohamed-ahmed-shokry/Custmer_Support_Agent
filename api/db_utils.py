@@ -375,6 +375,12 @@ VALID_WEBHOOK_EVENTS = {
     "eviction.payment_plan_created",
     "eviction.plan_installment_paid",
     "eviction.plan_defaulted",
+    "accommodation.submitted",
+    "accommodation.verification_requested",
+    "accommodation.approved",
+    "accommodation.denied",
+    "accommodation.completed",
+    "accommodation.sla_overdue",
 }
 
 _CREATE_KNOWLEDGE_GAPS_TABLE = (

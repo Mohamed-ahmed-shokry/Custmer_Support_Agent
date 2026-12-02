@@ -1840,6 +1840,62 @@ Via the API and Streamlit UI, property managers and residents can:
 - [x] Task 8: Version bump to `0.46.0` and documentation updates in `docs/API.md` and `README.md`.
 - [x] Task 9: Final local and remote CI verification, Draft PR delivery, and final delivery report.
 
+## v0.58.0 — Fair Housing & ADA Reasonable Accommodation / Modification Requests Engine (COMPLETED)
+
+Deliver an end-to-end Fair Housing Act (FHA) & ADA Reasonable Accommodation and Physical Unit Modification Requests Engine (`api/accommodations.py`). The system tracks resident accommodation and modification requests (`accommodation_requests` across `assistance_animal`, `accessible_parking`, `physical_unit_modification`, `lease_policy_exception`, `communication_aid`, `transfer_accessible_unit`, and `other`), manages the statutory interactive process and 10-day response SLA (`response_due_date`, `is_response_overdue`), tracks disability-nexus verification status (`not_required`, `pending`, `received`, `verified`, `insufficient`) without storing sensitive medical diagnoses, supports approval, alternative-accommodation offers, denial, and completion workflows, dispatches 6 real-time webhooks (`accommodation.submitted`, `accommodation.verification_requested`, `accommodation.approved`, `accommodation.denied`, `accommodation.completed`, `accommodation.sla_overdue`), grounds active requests into conversational RAG context (`[FAIR HOUSING & ADA ACCOMMODATION REQUESTS]`), resolves 5 compliance macro variables (`{accommodation_active_count}`, `{accommodation_latest_title}`, `{accommodation_latest_status}`, `{accommodation_verification_status}`, `{accommodation_response_due}`), and provides a 3-tab Streamlit operations board plus 1-click resident session submission.
+
+### Objective & Demonstrable End-to-End Outcome
+Via the API and Streamlit UI, property managers, Fair Housing compliance officers, and support agents can:
+1. Intake, filter, and track resident reasonable accommodation and physical modification requests with 10-day interactive-process response deadlines.
+2. Request and record third-party verification status (`pending`, `received`, `verified`, `insufficient`) while maintaining Fair Housing privacy boundaries.
+3. Record interactive-process decisions (`approved`, `approved_alternative`, `denied`) and mark approved modifications completed.
+4. Inspect tenant/unit accommodation summaries and portfolio compliance KPIs (open requests, overdue SLAs, approval rate, SLA compliance rate).
+5. Ground active resident support sessions with FHA/ADA request status and auto-resolve 5 accommodation template macros.
+6. Manage Fair Housing & ADA requests from a 3-tab Streamlit sidebar board (`♿ Fair Housing & ADA`) and 1-click session widget.
+
+### Scope
+- `api/accommodations.py`: SQLite table `accommodation_requests` with indexes, foreign keys, enums, deterministic seeds, CRUD, verification workflow, decisioning, completion, summaries, and portfolio KPIs.
+- `api/pydantic_models.py`: Request/response Pydantic models for accommodation requests, verification, decisions, completion, session actions, summaries, and metrics.
+- `api/db_utils.py`: Register 6 `accommodation.*` webhook event types.
+- `api/main.py`: REST endpoints for `/accommodations/*`, `/tenants/{id}/accommodations/summary`, `/units/{id}/accommodations/summary`, and 1-click session submission.
+- `api/tenant_context.py`: RAG prompt grounding block `[FAIR HOUSING & ADA ACCOMMODATION REQUESTS]` and 5 macro variables.
+- `app/api_utils.py`: Typed Streamlit API client wrappers for all accommodation endpoints.
+- `app/sidebar.py`: 3-tab `♿ Fair Housing & ADA` sidebar board and 1-click session submission widget.
+- Tests & Docs: Unit/integration tests across engine, models, routes, RAG context, API client, and UI; version bump to `0.58.0`; updated `docs/API.md`, `README.md`, `ROADMAP.md`, and `docs/PROGRESS.md`.
+
+### Exclusions
+- Storing raw medical diagnoses or HIPAA-regulated clinical attachments (only verification status and provider category are tracked in compliance with Fair Housing guidelines).
+
+### Acceptance Criteria
+- [ ] AC1: Core SQLite schema, enums, seeds, CRUD, verification, decisioning, completion, summaries, and KPIs in `api/accommodations.py`.
+- [ ] AC2: Pydantic schemas in `api/pydantic_models.py` and 6 `accommodation.*` webhook events in `api/db_utils.py`.
+- [ ] AC3: RESTful FastAPI endpoints and 1-click session submission in `api/main.py`.
+- [ ] AC4: Conversational RAG grounding and 5 macro variables in `api/tenant_context.py`.
+- [ ] AC5: Typed Streamlit API client helpers in `app/api_utils.py`.
+- [ ] AC6: Streamlit 3-tab Fair Housing & ADA board and 1-click session widget in `app/sidebar.py`.
+- [ ] AC7: Comprehensive unit and integration tests passing with >= 80% total coverage.
+- [ ] AC8: Version bump to `0.58.0` and documentation updates in `docs/API.md`, `README.md`, `ROADMAP.md`, and `docs/PROGRESS.md`.
+- [ ] AC9: All local CI-parity checks (pytest, ruff, mypy, secret scan) and remote GitHub Actions CI runs pass 100%.
+
+### Validation & CI Plan
+- Local CI-parity commands:
+  - `python -m pytest` (includes >= 80% coverage gate)
+  - `python -m ruff check api/ app/ tests/ scripts/`
+  - `python -m mypy api/ app/ scripts/`
+  - Secret scan regex matching `.github/workflows/ci.yml`
+- End-to-end verification: Exercise full intake -> verification -> approval -> completion lifecycle via FastAPI TestClient and Streamlit FakeStreamlit harness.
+
+### Micro-Task Breakdown
+- [x] Task 1: Define v0.58.0 phase scope in `ROADMAP.md` and `docs/PROGRESS.md`.
+- [x] Task 2: Implement `api/accommodations.py` (enums, schema, seeds, CRUD, verification, decisioning, completion, summaries, KPIs) with unit tests.
+- [x] Task 3: Register `accommodation.*` webhook events in `api/db_utils.py` and add Pydantic models in `api/pydantic_models.py` with tests.
+- [x] Task 4: Implement FastAPI endpoints and 1-click session submission in `api/main.py` with route integration tests.
+- [x] Task 5: Implement RAG prompt grounding and macro variable resolution in `api/tenant_context.py` with tests.
+- [x] Task 6: Implement Streamlit API client wrappers in `app/api_utils.py` with tests.
+- [x] Task 7: Implement Streamlit 3-tab operations board and session widget in `app/sidebar.py` with UI tests.
+- [x] Task 8: Bump version to `0.58.0` and update `docs/API.md`, `README.md`, `ROADMAP.md`, and `docs/PROGRESS.md`.
+- [x] Task 9: Final self-review, full local CI-parity verification, remote CI green check, and Draft PR delivery.
+
 ## v0.57.0 — Eviction Compliance, Legal Notices, Court Filings & Payment Plan Workouts Engine (COMPLETED)
 
 Deliver an end-to-end Eviction Compliance, Statutory Legal Notices, Court Filing Milestones & Resident Payment Plan Workouts Engine (`api/evictions.py`). The system tracks delinquency and lease-breach eviction cases (`eviction_cases` across `pay_or_quit`, `cure_or_quit`, `unconditional_quit`, and `non_renewal` notices with statutory delivery methods and cure deadlines), manages court filing milestones (`court_case_number`, `court_name`, `filing_date`, `hearing_date`, `attorney_name`) and case closure (`cured_dismissed`, `evicted_closed`), administers structured resident repayment workouts (`payment_plans` with auto-computed installments, payment tracking, automatic case cure on completion, and default handling), dispatches 6 real-time webhooks (`eviction.notice_served`, `eviction.court_filed`, `eviction.case_closed`, `eviction.payment_plan_created`, `eviction.plan_installment_paid`, `eviction.plan_defaulted`), grounds active legal notices and repayment schedules into conversational RAG context (`[EVICTION COMPLIANCE, LEGAL NOTICES & PAYMENT PLANS]`), resolves 5 delinquency/workout macro variables (`{eviction_case_status}`, `{eviction_cure_deadline}`, `{eviction_arrears_amount}`, `{payment_plan_status}`, `{payment_plan_next_due}`), and provides a 3-tab Streamlit operations board plus 1-click resident session actions.

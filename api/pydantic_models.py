@@ -5503,3 +5503,114 @@ class SessionCreatePaymentPlanRequest(BaseModel):
     next_due_date: str = Field(..., min_length=4, max_length=30)
     case_id: str | None = Field(default=None, max_length=80)
     notes: str = Field(default="", max_length=2000)
+
+
+# ---------------------------------------------------------------------------
+# Fair Housing & ADA Reasonable Accommodation / Modification Models (v0.58.0)
+# ---------------------------------------------------------------------------
+
+
+class AccommodationCreateRequest(BaseModel):
+    unit_id: str = Field(..., min_length=1, max_length=80)
+    tenant_id: str = Field(..., min_length=1, max_length=80)
+    title: str = Field(..., min_length=2, max_length=200)
+    request_kind: str = Field(default="reasonable_accommodation", max_length=40)
+    category: str = Field(default="other", max_length=50)
+    description: str = Field(default="", max_length=2000)
+    estimated_cost: float = Field(default=0.0, ge=0.0)
+    cost_bearer: str = Field(default="na", max_length=20)
+    response_due_date: str | None = Field(default=None, max_length=30)
+    interactive_notes: str = Field(default="", max_length=2000)
+
+
+class AccommodationUpdateRequest(BaseModel):
+    status: str | None = Field(default=None, max_length=40)
+    interactive_notes: str | None = Field(default=None, max_length=2000)
+    estimated_cost: float | None = Field(default=None, ge=0.0)
+    cost_bearer: str | None = Field(default=None, max_length=20)
+    response_due_date: str | None = Field(default=None, max_length=30)
+
+
+class AccommodationVerificationRequest(BaseModel):
+    verification_provider_type: str = Field(default="", max_length=100)
+    interactive_notes: str = Field(default="", max_length=2000)
+
+
+class AccommodationRecordVerificationRequest(BaseModel):
+    verification_status: str = Field(..., min_length=2, max_length=30)
+    verification_provider_type: str = Field(default="", max_length=100)
+    interactive_notes: str = Field(default="", max_length=2000)
+
+
+class AccommodationDecisionRequest(BaseModel):
+    decision: str = Field(..., min_length=3, max_length=40)
+    decision_notes: str = Field(default="", max_length=2000)
+    alternative_offered: str = Field(default="", max_length=1000)
+
+
+class AccommodationCompleteRequest(BaseModel):
+    completion_notes: str = Field(default="", max_length=2000)
+
+
+class AccommodationItem(BaseModel):
+    id: str
+    unit_id: str
+    tenant_id: str
+    request_kind: str
+    category: str
+    title: str
+    description: str = ""
+    status: str
+    verification_status: str
+    verification_provider_type: str = ""
+    interactive_notes: str = ""
+    decision_notes: str = ""
+    alternative_offered: str = ""
+    estimated_cost: float = 0.0
+    cost_bearer: str = "na"
+    response_due_date: str
+    is_response_overdue: bool = False
+    decided_at: str | None = None
+    completed_at: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class AccommodationListResponse(BaseModel):
+    requests: list[AccommodationItem] = Field(default_factory=list)
+    total: int = 0
+
+
+class AccommodationEntitySummaryResponse(BaseModel):
+    tenant_id: str | None = None
+    unit_id: str | None = None
+    total_requests: int = 0
+    active_requests: int = 0
+    overdue_requests: int = 0
+    approved_or_completed: int = 0
+    latest_request: AccommodationItem | None = None
+    requests: list[AccommodationItem] = Field(default_factory=list)
+
+
+class AccommodationMetricsResponse(BaseModel):
+    total_requests: int = 0
+    open_requests: int = 0
+    overdue_slas: int = 0
+    pending_verifications: int = 0
+    approved_requests: int = 0
+    denied_requests: int = 0
+    completed_requests: int = 0
+    approval_rate_pct: float = 0.0
+    sla_compliance_rate_pct: float = 100.0
+    by_category: dict[str, int] = Field(default_factory=dict)
+    by_status: dict[str, int] = Field(default_factory=dict)
+
+
+class SessionSubmitAccommodationRequest(BaseModel):
+    title: str = Field(..., min_length=2, max_length=200)
+    request_kind: str = Field(default="reasonable_accommodation", max_length=40)
+    category: str = Field(default="other", max_length=50)
+    description: str = Field(default="", max_length=2000)
+    estimated_cost: float = Field(default=0.0, ge=0.0)
+    cost_bearer: str = Field(default="na", max_length=20)
+    interactive_notes: str = Field(default="", max_length=2000)

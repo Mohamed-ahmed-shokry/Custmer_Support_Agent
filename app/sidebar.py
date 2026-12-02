@@ -21,12 +21,14 @@ from app.api_utils import (
     cancel_freight_elevator_booking_api,
     cancel_leasing_tour_api,
     close_eviction_case_api,
+    complete_accommodation_request_api,
     complete_inspection,
     complete_leasing_tour_api,
     complete_pm_task_api,
     complete_vendor_dispatch,
     convert_inspection_item_to_work_order,
     create_access_credential_api,
+    create_accommodation_request_api,
     create_announcement_api,
     create_billing_transaction,
     create_deposit_api,
@@ -61,6 +63,7 @@ from app.api_utils import (
     create_webhook,
     create_work_order,
     create_work_order_from_session,
+    decide_accommodation_request_api,
     decide_owner_approval_api,
     decide_rental_application_api,
     default_payment_plan_api,
@@ -90,6 +93,7 @@ from app.api_utils import (
     export_session,
     generate_owner_statement_api,
     get_access_control_metrics_api,
+    get_accommodation_metrics_api,
     get_agent_scorecards,
     get_agent_workload_analytics,
     get_amenity_metrics_api,
@@ -128,6 +132,7 @@ from app.api_utils import (
     get_stats,
     get_sublet_metrics_api,
     get_support_triage_analytics,
+    get_tenant_accommodations_summary_api,
     get_tenant_deposit_summary_api,
     get_tenant_eviction_summary_api,
     get_tenant_inspections,
@@ -151,6 +156,7 @@ from app.api_utils import (
     issue_visitor_pass_api,
     link_session_tenant,
     list_access_credentials_api,
+    list_accommodation_requests_api,
     list_amenities_api,
     list_announcements_api,
     list_billing_transactions,
@@ -227,6 +233,7 @@ from app.api_utils import (
     publish_lease_renewal_document,
     rechunk_collection,
     rechunk_document,
+    record_accommodation_verification_api,
     record_court_filing_api,
     record_meter_reading_api,
     record_parking_violation_api,
@@ -239,6 +246,7 @@ from app.api_utils import (
     rename_collection,
     rename_session,
     render_macro,
+    request_accommodation_verification_api,
     resolve_deposit_dispute_api,
     scan_knowledge_gaps,
     schedule_leasing_tour_api,
@@ -268,6 +276,7 @@ from app.api_utils import (
     session_schedule_tour_api,
     session_send_pm_entry_notice_api,
     session_serve_notice_api,
+    session_submit_accommodation_api,
     session_submit_application_api,
     session_submit_insurance_api,
     session_submit_sublet_api,
@@ -1230,6 +1239,7 @@ def _render_linked_tenant_details(selected, tenant, unit):  # noqa: PLR0915
     _render_session_leasing_widget(selected, tenant)
     _render_session_owner_approval_widget(selected, tenant)
     _render_session_eviction_widget(selected, tenant)
+    _render_session_accommodation_widget(selected, tenant)
     _render_session_work_order_dispatch(selected)
 
     if st.sidebar.button("Unlink Resident", key=f"btn_unlink_tenant_{selected}"):
@@ -7019,6 +7029,7 @@ def display_sidebar():
     _render_leasing_crm_board()
     _render_owner_portal_board()
     _render_evictions_board()
+    _render_accommodations_board()
     _render_knowledge_studio()
     _render_ops_metrics()
 
@@ -8143,3 +8154,175 @@ def _render_evictions_board() -> None:
             _render_payment_plans_tab()
         with tab3:
             _render_eviction_kpis_tab()
+
+
+def _render_session_accommodation_widget(
+    session_id: str, tenant: dict[str, Any]
+) -> None:
+    """Render 1-click Fair Housing & ADA accommodation submission widget for a session."""
+    tenant_id = str(tenant.get("id") or "")
+    if not tenant_id:
+        return
+
+    with st.expander("♿ Fair Housing & ADA Quick Request"):
+        summary = get_tenant_accommodations_summary_api(tenant_id)
+        if summary:
+            st.markdown(
+                f"**Active Requests:** `{summary.get('active_requests', 0)}` | "
+                f"**Overdue SLAs:** `{summary.get('overdue_requests', 0)}` | "
+                f"**Total:** `{summary.get('total_requests', 0)}`"
+            )
+        req_kind = st.selectbox(
+            "Request Kind",
+            ["reasonable_accommodation", "reasonable_modification"],
+            key=f"sess_acc_kind_{session_id}",
+        )
+        req_cat = st.selectbox(
+            "Category",
+            [
+                "assistance_animal",
+                "accessible_parking",
+                "physical_unit_modification",
+                "lease_policy_exception",
+                "communication_aid",
+                "transfer_accessible_unit",
+                "other",
+            ],
+            key=f"sess_acc_cat_{session_id}",
+        )
+        req_title = st.text_input(
+            "Request Title",
+            value="Reserved Accessible Parking Space",
+            key=f"sess_acc_title_{session_id}",
+        )
+        req_desc = st.text_input(
+            "Description",
+            value="Resident requests reasonable accommodation under Fair Housing Act.",
+            key=f"sess_acc_desc_{session_id}",
+        )
+        if st.button(
+            "Submit Fair Housing Request", key=f"btn_sess_acc_submit_{session_id}"
+        ) and session_submit_accommodation_api(
+            session_id,
+            {
+                "title": req_title,
+                "request_kind": req_kind,
+                "category": req_cat,
+                "description": req_desc,
+            },
+        ):
+            st.success("Fair Housing / ADA request submitted!")
+            st.rerun()
+
+
+def _render_accommodations_active_tab() -> None:
+    """Render active Fair Housing & ADA accommodation requests with quick actions."""
+    requests_list = list_accommodation_requests_api()
+    st.caption(f"Showing **{len(requests_list)}** Fair Housing & ADA requests.")
+    for item in requests_list[:15]:
+        rid = str(item.get("id") or "")
+        overdue_tag = " ⚠️ OVERDUE" if item.get("is_response_overdue") else ""
+        st.markdown(
+            f"**{rid}** — {item.get('title')} (Unit `{item.get('unit_id')}`) | "
+            f"`{item.get('status')}` | Verif: `{item.get('verification_status')}` | "
+            f"Due `{item.get('response_due_date')}`{overdue_tag}"
+        )
+        status = str(item.get("status") or "")
+        if status in ("submitted", "interactive_process", "verification_requested"):
+            b1, b2, b3 = st.columns(3)
+            if b1.button(
+                "Request Verif", key=f"btn_acc_reqv_{rid}"
+            ) and request_accommodation_verification_api(
+                rid, {"verification_provider_type": "licensed_healthcare_provider"}
+            ):
+                st.success(f"Requested verification for {rid}.")
+                st.rerun()
+            if b2.button(
+                "Mark Verified", key=f"btn_acc_ver_{rid}"
+            ) and record_accommodation_verification_api(
+                rid, {"verification_status": "verified"}
+            ):
+                st.success(f"Recorded verification for {rid}.")
+                st.rerun()
+            if b3.button(
+                "Approve", key=f"btn_acc_app_{rid}"
+            ) and decide_accommodation_request_api(
+                rid, {"decision": "approved", "decision_notes": "Approved via board."}
+            ):
+                st.success(f"Approved request {rid}!")
+                st.rerun()
+        elif status in ("approved", "approved_alternative") and st.button(
+            "Mark Completed", key=f"btn_acc_comp_{rid}"
+        ) and complete_accommodation_request_api(
+            rid, {"completion_notes": "Completed via operations board."}
+        ):
+            st.success(f"Completed request {rid}!")
+            st.rerun()
+
+
+def _render_accommodations_submit_tab() -> None:
+    """Render new Fair Housing / ADA request submission form."""
+    st.caption("Log New Fair Housing / ADA Request")
+    u_id = st.text_input("Unit ID", value="unit_101", key="acc_new_unit")
+    t_id = st.text_input("Tenant ID", value="tenant_1", key="acc_new_tenant")
+    title = st.text_input("Request Title", value="Install Bathroom Grab Bars", key="acc_new_title")
+    kind = st.selectbox(
+        "Request Kind",
+        ["reasonable_accommodation", "reasonable_modification"],
+        key="acc_new_kind",
+    )
+    cat = st.selectbox(
+        "Category",
+        [
+            "assistance_animal",
+            "accessible_parking",
+            "physical_unit_modification",
+            "lease_policy_exception",
+            "communication_aid",
+            "transfer_accessible_unit",
+            "other",
+        ],
+        key="acc_new_cat",
+    )
+    est_cost = st.number_input("Estimated Cost ($)", min_value=0.0, value=0.0, key="acc_new_cost")
+    if st.button("Create Request", key="btn_acc_create") and create_accommodation_request_api(
+        {
+            "unit_id": u_id,
+            "tenant_id": t_id,
+            "title": title,
+            "request_kind": kind,
+            "category": cat,
+            "estimated_cost": float(est_cost),
+        }
+    ):
+        st.success("Fair Housing / ADA request logged.")
+        st.rerun()
+
+
+def _render_accommodations_kpis_tab() -> None:
+    """Render portfolio Fair Housing & ADA compliance KPIs."""
+    metrics = get_accommodation_metrics_api()
+    if metrics:
+        c1, c2 = st.columns(2)
+        c1.metric("Open Requests", metrics.get("open_requests", 0))
+        c2.metric("SLA Compliance", f"{metrics.get('sla_compliance_rate_pct', 100.0)}%")
+        c3, c4 = st.columns(2)
+        c3.metric("Overdue SLAs", metrics.get("overdue_slas", 0))
+        c4.metric("Approval Rate", f"{metrics.get('approval_rate_pct', 0.0)}%")
+        st.caption(
+            f"Total: {metrics.get('total_requests', 0)} | "
+            f"Pending Verif: {metrics.get('pending_verifications', 0)} | "
+            f"Completed: {metrics.get('completed_requests', 0)}"
+        )
+
+
+def _render_accommodations_board() -> None:
+    """Render sidebar expander for Fair Housing & ADA Accommodation Requests."""
+    with st.expander("♿ Fair Housing & ADA"):
+        tab1, tab2, tab3 = st.tabs(["Active Requests", "Submit Request", "Compliance KPIs"])
+        with tab1:
+            _render_accommodations_active_tab()
+        with tab2:
+            _render_accommodations_submit_tab()
+        with tab3:
+            _render_accommodations_kpis_tab()

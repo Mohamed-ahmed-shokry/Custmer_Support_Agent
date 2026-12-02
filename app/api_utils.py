@@ -7365,3 +7365,170 @@ def session_create_payment_plan_api(
         "creating payment plan from session",
         json=payload,
     )
+
+
+# ---------------------------------------------------------------------------
+# Fair Housing & ADA Accommodations API Client Helpers (v0.58.0)
+# ---------------------------------------------------------------------------
+
+
+def _accommodation_call(  # noqa: PLR0913, PLR0917
+    method: str,
+    path: str,
+    expected_status: int,
+    failure_message: str,
+    error_context: str,
+    **kwargs: Any,
+) -> dict[str, Any] | None:
+    """Helper to execute Fair Housing / ADA accommodation API calls."""
+    try:
+        response = getattr(requests, method)(
+            f"{API_BASE_URL}{path}",
+            headers=_request_headers(),
+            timeout=10,
+            **kwargs,
+        )
+        if response.status_code == expected_status:
+            return cast(dict[str, Any], response.json())
+        show_api_error(failure_message, response)
+        return None
+    except Exception as e:
+        st.error(f"An error occurred while {error_context}: {str(e)}")
+        return None
+
+
+def get_accommodation_metrics_api() -> dict[str, Any] | None:
+    """Fetch portfolio-wide Fair Housing / ADA compliance KPIs."""
+    return _accommodation_call(
+        "get",
+        "/accommodations/metrics",
+        HTTP_OK,
+        "Failed to fetch Fair Housing / ADA metrics",
+        "fetching Fair Housing / ADA metrics",
+    )
+
+
+def create_accommodation_request_api(payload: dict[str, Any]) -> dict[str, Any] | None:
+    """Submit a new Fair Housing / ADA reasonable accommodation or modification request."""
+    return _accommodation_call(
+        "post",
+        "/accommodations",
+        HTTP_CREATED,
+        "Failed to create accommodation request",
+        "creating accommodation request",
+        json=payload,
+    )
+
+
+def list_accommodation_requests_api(  # noqa: PLR0913, PLR0917
+    unit_id: str | None = None,
+    tenant_id: str | None = None,
+    status: str | None = None,
+    request_kind: str | None = None,
+    category: str | None = None,
+    overdue_only: bool = False,
+) -> list[dict[str, Any]]:
+    """List Fair Housing / ADA accommodation requests with optional filters."""
+    params: dict[str, Any] = {}
+    if unit_id:
+        params["unit_id"] = unit_id
+    if tenant_id:
+        params["tenant_id"] = tenant_id
+    if status:
+        params["status"] = status
+    if request_kind:
+        params["request_kind"] = request_kind
+    if category:
+        params["category"] = category
+    if overdue_only:
+        params["overdue_only"] = "true"
+    data = _accommodation_call(
+        "get",
+        "/accommodations",
+        HTTP_OK,
+        "Failed to list accommodation requests",
+        "listing accommodation requests",
+        params=params,
+    )
+    return list(data.get("requests", [])) if data else []
+
+
+def request_accommodation_verification_api(
+    request_id: str, payload: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
+    """Request third-party disability/nexus verification for an accommodation request."""
+    return _accommodation_call(
+        "post",
+        f"/accommodations/{request_id}/request-verification",
+        HTTP_OK,
+        f"Failed to request verification for '{request_id}'",
+        "requesting accommodation verification",
+        json=payload or {},
+    )
+
+
+def record_accommodation_verification_api(
+    request_id: str, payload: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Record third-party verification outcome for an accommodation request."""
+    return _accommodation_call(
+        "post",
+        f"/accommodations/{request_id}/verify",
+        HTTP_OK,
+        f"Failed to record verification for '{request_id}'",
+        "recording accommodation verification",
+        json=payload,
+    )
+
+
+def decide_accommodation_request_api(
+    request_id: str, payload: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Record Fair Housing determination (approved, approved_alternative, denied)."""
+    return _accommodation_call(
+        "post",
+        f"/accommodations/{request_id}/decision",
+        HTTP_OK,
+        f"Failed to decide accommodation request '{request_id}'",
+        "deciding accommodation request",
+        json=payload,
+    )
+
+
+def complete_accommodation_request_api(
+    request_id: str, payload: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
+    """Mark an approved accommodation or physical modification as completed."""
+    return _accommodation_call(
+        "post",
+        f"/accommodations/{request_id}/complete",
+        HTTP_OK,
+        f"Failed to complete accommodation request '{request_id}'",
+        "completing accommodation request",
+        json=payload or {},
+    )
+
+
+def get_tenant_accommodations_summary_api(tenant_id: str) -> dict[str, Any] | None:
+    """Fetch Fair Housing / ADA accommodation summary for a specific resident."""
+    return _accommodation_call(
+        "get",
+        f"/tenants/{tenant_id}/accommodations/summary",
+        HTTP_OK,
+        f"Failed to fetch accommodation summary for resident '{tenant_id}'",
+        "fetching resident accommodation summary",
+    )
+
+
+def session_submit_accommodation_api(
+    session_id: str, payload: dict[str, Any]
+) -> dict[str, Any] | None:
+    """1-click Fair Housing / ADA request submission directly from an active session."""
+    return _accommodation_call(
+        "post",
+        f"/sessions/{session_id}/accommodations/submit",
+        HTTP_CREATED,
+        f"Failed to submit accommodation request for session '{session_id}'",
+        "submitting accommodation request from session",
+        json=payload,
+    )

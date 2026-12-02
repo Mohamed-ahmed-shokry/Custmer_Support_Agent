@@ -1594,3 +1594,34 @@ The Resident Renters Insurance Compliance Engine automates proof-of-insurance re
   - `{eviction_arrears_amount}`: Total active arrears across open cases
   - `{payment_plan_status}`: Primary payment plan status (`active`, `completed`, `defaulted`, `none`)
   - `{payment_plan_next_due}`: Next scheduled payment plan installment due date
+
+---
+
+## Fair Housing & ADA Reasonable Accommodation / Modification Requests (v0.58.0)
+
+Endpoints for tracking Fair Housing Act (FHA) & ADA reasonable accommodation and physical unit modification requests, privacy-preserving third-party verification, interactive-process decisions, completion tracking, and compliance SLA KPIs.
+
+- `GET /accommodations/metrics`: Portfolio-wide Fair Housing / ADA KPIs (`open_requests`, `overdue_slas`, `pending_verifications`, `approval_rate_pct`, `sla_compliance_rate_pct`, `by_category`, `by_status`).
+- `POST /accommodations`: Submit a new reasonable accommodation or physical unit modification request (defaults to a 10-day interactive-process response SLA).
+- `GET /accommodations`: List requests with optional filters (`unit_id`, `tenant_id`, `status`, `request_kind`, `category`, `overdue_only`, `limit`).
+- `GET /accommodations/{request_id}`: Retrieve a single request by ID.
+- `PATCH /accommodations/{request_id}`: Update status, interactive notes, estimated cost, cost bearer, or response due date.
+- `POST /accommodations/{request_id}/request-verification`: Request third-party disability/nexus verification (tracks provider type only; never stores medical diagnoses).
+- `POST /accommodations/{request_id}/verify`: Record verification receipt/outcome (`received`, `verified`, `insufficient`) and advance interactive process.
+- `POST /accommodations/{request_id}/decision`: Record a Fair Housing determination (`approved`, `approved_alternative` with `alternative_offered`, or `denied`).
+- `POST /accommodations/{request_id}/complete`: Mark an approved accommodation or modification as completed.
+- `GET /tenants/{tenant_id}/accommodations/summary`: Resident-scoped summary of active/overdue requests and latest request.
+- `GET /units/{unit_id}/accommodations/summary`: Unit-scoped summary of accommodation/modification requests.
+- `POST /sessions/{session_id}/accommodations/submit`: 1-click request submission directly from a tenant-linked support session.
+
+### Webhook Events (v0.58.0)
+- `accommodation.submitted`, `accommodation.verification_requested`, `accommodation.approved`, `accommodation.denied`, `accommodation.completed`, `accommodation.sla_overdue`.
+
+### Conversational RAG Grounding & Macros (v0.58.0)
+- RAG block: `[FAIR HOUSING & ADA ACCOMMODATION REQUESTS]`
+- Macros:
+  - `{accommodation_active_count}`: Count of active accommodation/modification requests
+  - `{accommodation_latest_title}`: Title of the most recent request
+  - `{accommodation_latest_status}`: Status of the most recent request
+  - `{accommodation_verification_status}`: Verification status (`not_required`, `pending`, `received`, `verified`, `insufficient`)
+  - `{accommodation_response_due}`: Interactive-process response SLA deadline (`YYYY-MM-DD`)
