@@ -25,6 +25,7 @@ from api import (
     preventative_maintenance,
     security_deposits,
     sublets,
+    unit_transfers,
     utilities,
     vendors,
 )
@@ -1218,6 +1219,36 @@ def test_accommodations_rag_context_and_macros():
         "Hi {customer_name}, you have {accommodation_active_count} active request(s): "
         "{accommodation_latest_title} (status: {accommodation_latest_status}, "
         "verification: {accommodation_verification_status}, due: {accommodation_response_due})."
+    )
+    rendered, unresolved = render_template(template, session_id=sid)
+    assert unresolved == []
+    assert "Sarah Connor" in rendered
+
+
+def test_unit_transfers_rag_context_and_macros():
+    """Verify resident unit transfers RAG context injection and macro resolution."""
+    sid = "sess-xfr-context"
+    db_utils.insert_application_logs(
+        sid, "Transfer waitlist", "Checking my 2BR transfer waitlist status", "gpt-4o"
+    )
+    db_utils.link_session_tenant(sid, tenant_id="tenant_1")
+    unit_transfers.init_unit_transfers_db()
+
+    context = build_tenant_rag_context(session_id=sid)
+    assert "[RESIDENT UNIT TRANSFERS & INTERNAL WAITLIST]" in context
+    assert "Active Transfers:" in context
+
+    variables = extract_tenant_macro_variables(session_id=sid)
+    assert "transfer_active_count" in variables
+    assert "transfer_latest_status" in variables
+    assert "transfer_waitlist_position" in variables
+    assert "transfer_target_unit" in variables
+    assert "transfer_inspection_status" in variables
+
+    template = (
+        "Hi {customer_name}, you have {transfer_active_count} active transfer(s): "
+        "status {transfer_latest_status}, waitlist #{transfer_waitlist_position}, "
+        "target unit {transfer_target_unit}, inspection {transfer_inspection_status}."
     )
     rendered, unresolved = render_template(template, session_id=sid)
     assert unresolved == []
