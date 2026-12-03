@@ -7,8 +7,9 @@ import secrets
 import sqlite3
 from datetime import UTC
 from enum import StrEnum
+from typing import Any
 
-from api import db_utils
+from api import db_utils, webhooks
 
 
 class TransferReason(StrEnum):
@@ -207,3 +208,264 @@ def _seed_unit_transfers_data(cursor: sqlite3.Cursor) -> None:
                 now_iso,
             ),
         )
+
+
+def _row_to_transfer(row: sqlite3.Row) -> dict[str, Any]:
+    """Convert a SQLite row to a response dictionary with computed rent_delta."""
+    d = dict(row)
+    current_rent = float(d.get("current_rent") or 0.0)
+    target_rent = float(d.get("target_rent") or 0.0)
+    d["desired_bedrooms"] = int(d.get("desired_bedrooms") or 1)
+    d["transfer_fee"] = float(d.get("transfer_fee") or 0.0)
+    d["fee_waived"] = bool(d.get("fee_waived"))
+    d["current_rent"] = current_rent
+    d["target_rent"] = target_rent
+    d["rent_delta"] = round(target_rent - current_rent, 2)
+    return d
+
+
+def _next_waitlist_position(cursor: sqlite3.Cursor) -> int:
+    cursor.execute(
+        "SELECT COALESCE(MAX(waitlist_position), 0) FROM unit_transfer_requests "
+        "WHERE status = ?",
+        (TransferStatus.WAITLISTED.value,),
+    )
+    return int(cursor.fetchone()[0]) + 1
+
+
+def create_transfer_request(  # noqa: PLR0913
+    *,
+    tenant_id: str,
+    current_unit_id: str,
+    target_unit_id: str | None = None,
+    desired_bedrooms: int = 2,
+    transfer_reason: str = TransferReason.UPGRADE.value,
+    preferred_move_date: str | None = None,
+    waitlist_priority: str = WaitlistPriority.STANDARD.value,
+    transfer_fee: float = DEFAULT_TRANSFER_FEE,
+    fee_waived: bool = False,
+    current_rent: float = 0.0,
+    target_rent: float = 0.0,
+    notes: str = "",
+) -> dict[str, Any]:
+    """Create a resident unit transfer or internal waitlist request."""
+    valid_reasons = {r.value for r in TransferReason}
+    if transfer_reason not in valid_reasons:
+        raise ValueError(f"Invalid transfer_reason: {transfer_reason}")
+
+    valid_priorities = {p.value for p in WaitlistPriority}
+    if waitlist_priority not in valid_priorities:
+        raise ValueError(f"Invalid waitlist_priority: {waitlist_priority}")
+
+    if desired_bedrooms < 0:
+        raise ValueError("desired_bedrooms must be non-negative")
+    if transfer_fee < 0:
+        raise ValueError("transfer_fee must be non-negative")
+    if current_rent < 0 or target_rent < 0:
+        raise ValueError("rent amounts must be non-negative")
+
+    clean_target = (target_unit_id or "").strip() or None
+    if clean_target and clean_target == current_unit_id:
+        raise ValueError("target_unit_id must differ from current_unit_id")
+
+    conn = db_utils.get_db_connection()
+    try:
+        init_unit_transfers_db(conn)
+        cursor = conn.cursor()
+
+        cursor.execute("SELECT id FROM tenants WHERE id = ?", (tenant_id,))
+        if not cursor.fetchone():
+            raise ValueError(f"Tenant not found: {tenant_id}")
+
+        cursor.execute("SELECT id FROM units WHERE id = ?", (current_unit_id,))
+        if not cursor.fetchone():
+            raise ValueError(f"Unit not found: {current_unit_id}")
+
+        if clean_target:
+            cursor.execute("SELECT id FROM units WHERE id = ?", (clean_target,))
+            if not cursor.fetchone():
+                raise ValueError(f"Target unit not found: {clean_target}")
+
+        req_id = _generate_transfer_id()
+        now_iso = _now_iso()
+        move_str = (preferred_move_date or "").strip() or _future_date_str(30)
+        status = (
+            TransferStatus.REQUESTED.value
+            if clean_target
+            else TransferStatus.WAITLISTED.value
+        )
+        waitlist_pos = None if clean_target else _next_waitlist_position(cursor)
+
+        cursor.execute(
+            """
+            INSERT INTO unit_transfer_requests (
+                id, tenant_id, current_unit_id, target_unit_id, desired_bedrooms,
+                transfer_reason, preferred_move_date, status, waitlist_priority,
+                waitlist_position, transfer_fee, fee_waived, pre_transfer_inspection_status,
+                current_rent, target_rent, notes, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                req_id,
+                tenant_id,
+                current_unit_id,
+                clean_target,
+                int(desired_bedrooms),
+                transfer_reason,
+                move_str,
+                status,
+                waitlist_priority,
+                waitlist_pos,
+                float(transfer_fee),
+                1 if fee_waived else 0,
+                PreTransferInspectionStatus.NOT_SCHEDULED.value,
+                float(current_rent),
+                float(target_rent),
+                notes.strip(),
+                now_iso,
+                now_iso,
+            ),
+        )
+        conn.commit()
+        cursor.execute("SELECT * FROM unit_transfer_requests WHERE id = ?", (req_id,))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
+
+    result = _row_to_transfer(row)
+    webhooks.dispatch_event(
+        "transfer.requested",
+        {
+            "request_id": req_id,
+            "tenant_id": tenant_id,
+            "current_unit_id": current_unit_id,
+            "target_unit_id": clean_target,
+            "status": status,
+            "waitlist_position": waitlist_pos,
+            "transfer_reason": transfer_reason,
+        },
+    )
+    return result
+
+
+def get_transfer_request(request_id: str) -> dict[str, Any] | None:
+    """Retrieve a single unit transfer request by ID."""
+    conn = db_utils.get_db_connection()
+    try:
+        init_unit_transfers_db(conn)
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM unit_transfer_requests WHERE id = ?", (request_id,))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
+    return _row_to_transfer(row) if row else None
+
+
+def list_transfer_requests(  # noqa: PLR0913
+    *,
+    tenant_id: str | None = None,
+    current_unit_id: str | None = None,
+    target_unit_id: str | None = None,
+    status: str | None = None,
+    waitlist_priority: str | None = None,
+    limit: int = 100,
+) -> list[dict[str, Any]]:
+    """List unit transfer requests with optional filters."""
+    conn = db_utils.get_db_connection()
+    try:
+        init_unit_transfers_db(conn)
+        cursor = conn.cursor()
+        clauses: list[str] = []
+        params: list[Any] = []
+        if tenant_id:
+            clauses.append("tenant_id = ?")
+            params.append(tenant_id)
+        if current_unit_id:
+            clauses.append("current_unit_id = ?")
+            params.append(current_unit_id)
+        if target_unit_id:
+            clauses.append("target_unit_id = ?")
+            params.append(target_unit_id)
+        if status:
+            clauses.append("status = ?")
+            params.append(status)
+        if waitlist_priority:
+            clauses.append("waitlist_priority = ?")
+            params.append(waitlist_priority)
+
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        sql = f"SELECT * FROM unit_transfer_requests {where_sql} ORDER BY created_at DESC LIMIT ?"
+        params.append(max(1, min(limit, 500)))
+        cursor.execute(sql, params)
+        rows = cursor.fetchall()
+    finally:
+        conn.close()
+    return [_row_to_transfer(r) for r in rows]
+
+
+def update_transfer_request(  # noqa: PLR0913
+    request_id: str,
+    *,
+    status: str | None = None,
+    waitlist_priority: str | None = None,
+    preferred_move_date: str | None = None,
+    transfer_fee: float | None = None,
+    fee_waived: bool | None = None,
+    notes: str | None = None,
+) -> dict[str, Any] | None:
+    """Update editable fields on a unit transfer request."""
+    valid_statuses = {s.value for s in TransferStatus}
+    if status is not None and status not in valid_statuses:
+        raise ValueError(f"Invalid status: {status}")
+
+    valid_priorities = {p.value for p in WaitlistPriority}
+    if waitlist_priority is not None and waitlist_priority not in valid_priorities:
+        raise ValueError(f"Invalid waitlist_priority: {waitlist_priority}")
+
+    if transfer_fee is not None and transfer_fee < 0:
+        raise ValueError("transfer_fee must be non-negative")
+
+    conn = db_utils.get_db_connection()
+    try:
+        init_unit_transfers_db(conn)
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM unit_transfer_requests WHERE id = ?", (request_id,))
+        if not cursor.fetchone():
+            return None
+
+        updates: list[str] = []
+        params: list[Any] = []
+        if status is not None:
+            updates.append("status = ?")
+            params.append(status)
+        if waitlist_priority is not None:
+            updates.append("waitlist_priority = ?")
+            params.append(waitlist_priority)
+        if preferred_move_date is not None:
+            updates.append("preferred_move_date = ?")
+            params.append(preferred_move_date.strip())
+        if transfer_fee is not None:
+            updates.append("transfer_fee = ?")
+            params.append(float(transfer_fee))
+        if fee_waived is not None:
+            updates.append("fee_waived = ?")
+            params.append(1 if fee_waived else 0)
+        if notes is not None:
+            updates.append("notes = ?")
+            params.append(notes.strip())
+
+        if updates:
+            updates.append("updated_at = ?")
+            params.append(_now_iso())
+            params.append(request_id)
+            cursor.execute(
+                f"UPDATE unit_transfer_requests SET {', '.join(updates)} WHERE id = ?",
+                params,
+            )
+            conn.commit()
+
+        cursor.execute("SELECT * FROM unit_transfer_requests WHERE id = ?", (request_id,))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
+    return _row_to_transfer(row) if row else None
