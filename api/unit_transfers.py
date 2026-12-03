@@ -469,3 +469,261 @@ def update_transfer_request(  # noqa: PLR0913
     finally:
         conn.close()
     return _row_to_transfer(row) if row else None
+
+
+def offer_transfer_unit(
+    request_id: str,
+    *,
+    target_unit_id: str,
+    target_rent: float | None = None,
+    notes: str = "",
+) -> dict[str, Any] | None:
+    """Offer an available target unit to a waitlisted or requested transfer resident."""
+    clean_target = target_unit_id.strip()
+    if not clean_target:
+        raise ValueError("target_unit_id is required")
+    if target_rent is not None and target_rent < 0:
+        raise ValueError("target_rent must be non-negative")
+
+    conn = db_utils.get_db_connection()
+    try:
+        init_unit_transfers_db(conn)
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM unit_transfer_requests WHERE id = ?", (request_id,))
+        existing = cursor.fetchone()
+        if not existing:
+            return None
+        if clean_target == str(existing["current_unit_id"]):
+            raise ValueError("target_unit_id must differ from current_unit_id")
+
+        cursor.execute("SELECT id FROM units WHERE id = ?", (clean_target,))
+        if not cursor.fetchone():
+            raise ValueError(f"Target unit not found: {clean_target}")
+
+        now_iso = _now_iso()
+        rent_val = (
+            float(target_rent)
+            if target_rent is not None
+            else float(existing["target_rent"] or 0.0)
+        )
+        merged_notes = notes.strip() or str(existing["notes"] or "")
+        cursor.execute(
+            """
+            UPDATE unit_transfer_requests
+            SET target_unit_id = ?, target_rent = ?, status = ?, waitlist_position = NULL,
+                offered_at = ?, notes = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                clean_target,
+                rent_val,
+                TransferStatus.UNIT_OFFERED.value,
+                now_iso,
+                merged_notes,
+                now_iso,
+                request_id,
+            ),
+        )
+        conn.commit()
+        cursor.execute("SELECT * FROM unit_transfer_requests WHERE id = ?", (request_id,))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
+
+    result = _row_to_transfer(row)
+    webhooks.dispatch_event(
+        "transfer.unit_offered",
+        {
+            "request_id": request_id,
+            "tenant_id": result["tenant_id"],
+            "current_unit_id": result["current_unit_id"],
+            "target_unit_id": clean_target,
+            "target_rent": rent_val,
+        },
+    )
+    return result
+
+
+def respond_transfer_offer(
+    request_id: str,
+    *,
+    accepted: bool,
+    notes: str = "",
+) -> dict[str, Any] | None:
+    """Record resident acceptance or decline of an offered transfer unit."""
+    conn = db_utils.get_db_connection()
+    try:
+        init_unit_transfers_db(conn)
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM unit_transfer_requests WHERE id = ?", (request_id,))
+        existing = cursor.fetchone()
+        if not existing:
+            return None
+        if str(existing["status"]) != TransferStatus.UNIT_OFFERED.value:
+            raise ValueError(
+                f"Offer response only allowed when status is unit_offered "
+                f"(current: {existing['status']})"
+            )
+
+        now_iso = _now_iso()
+        next_status = (
+            TransferStatus.OFFER_ACCEPTED.value if accepted else TransferStatus.DECLINED.value
+        )
+        merged_notes = notes.strip() or str(existing["notes"] or "")
+        cursor.execute(
+            """
+            UPDATE unit_transfer_requests
+            SET status = ?, notes = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (next_status, merged_notes, now_iso, request_id),
+        )
+        conn.commit()
+        cursor.execute("SELECT * FROM unit_transfer_requests WHERE id = ?", (request_id,))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
+
+    result = _row_to_transfer(row)
+    webhooks.dispatch_event(
+        "transfer.offer_accepted" if accepted else "transfer.declined",
+        {
+            "request_id": request_id,
+            "tenant_id": result["tenant_id"],
+            "target_unit_id": result["target_unit_id"],
+            "accepted": accepted,
+        },
+    )
+    return result
+
+
+def record_transfer_inspection(
+    request_id: str,
+    *,
+    inspection_status: str,
+    notes: str = "",
+) -> dict[str, Any] | None:
+    """Record pre-transfer unit inspection outcome; passed auto-approves accepted offers."""
+    valid_insp = {s.value for s in PreTransferInspectionStatus}
+    if inspection_status not in valid_insp:
+        raise ValueError(f"Invalid inspection_status: {inspection_status}")
+
+    conn = db_utils.get_db_connection()
+    try:
+        init_unit_transfers_db(conn)
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM unit_transfer_requests WHERE id = ?", (request_id,))
+        existing = cursor.fetchone()
+        if not existing:
+            return None
+
+        now_iso = _now_iso()
+        current_status = str(existing["status"])
+        next_status = current_status
+        became_approved = False
+
+        if inspection_status == PreTransferInspectionStatus.SCHEDULED.value and current_status in {
+            TransferStatus.OFFER_ACCEPTED.value,
+            TransferStatus.REQUESTED.value,
+        }:
+            next_status = TransferStatus.INSPECTION_PENDING.value
+        elif inspection_status == PreTransferInspectionStatus.PASSED.value and current_status in {
+            TransferStatus.OFFER_ACCEPTED.value,
+            TransferStatus.INSPECTION_PENDING.value,
+        }:
+            next_status = TransferStatus.APPROVED.value
+            became_approved = True
+
+        merged_notes = notes.strip() or str(existing["notes"] or "")
+        cursor.execute(
+            """
+            UPDATE unit_transfer_requests
+            SET pre_transfer_inspection_status = ?, status = ?, notes = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (inspection_status, next_status, merged_notes, now_iso, request_id),
+        )
+        conn.commit()
+        cursor.execute("SELECT * FROM unit_transfer_requests WHERE id = ?", (request_id,))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
+
+    result = _row_to_transfer(row)
+    if became_approved:
+        webhooks.dispatch_event(
+            "transfer.approved",
+            {
+                "request_id": request_id,
+                "tenant_id": result["tenant_id"],
+                "target_unit_id": result["target_unit_id"],
+            },
+        )
+    return result
+
+
+def complete_transfer_request(
+    request_id: str,
+    *,
+    waive_fee: bool | None = None,
+    notes: str = "",
+) -> dict[str, Any] | None:
+    """Complete an approved or offer-accepted resident unit transfer."""
+    conn = db_utils.get_db_connection()
+    try:
+        init_unit_transfers_db(conn)
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM unit_transfer_requests WHERE id = ?", (request_id,))
+        existing = cursor.fetchone()
+        if not existing:
+            return None
+
+        current_status = str(existing["status"])
+        if current_status not in {
+            TransferStatus.APPROVED.value,
+            TransferStatus.OFFER_ACCEPTED.value,
+        }:
+            raise ValueError(
+                f"Only approved or offer_accepted transfers can be completed "
+                f"(current: {current_status})"
+            )
+
+        now_iso = _now_iso()
+        fee_waived_int = (
+            (1 if waive_fee else 0) if waive_fee is not None else int(existing["fee_waived"] or 0)
+        )
+        merged_notes = notes.strip() or str(existing["notes"] or "")
+        cursor.execute(
+            """
+            UPDATE unit_transfer_requests
+            SET status = ?, fee_waived = ?, notes = ?, completed_at = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                TransferStatus.COMPLETED.value,
+                fee_waived_int,
+                merged_notes,
+                now_iso,
+                now_iso,
+                request_id,
+            ),
+        )
+        conn.commit()
+        cursor.execute("SELECT * FROM unit_transfer_requests WHERE id = ?", (request_id,))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
+
+    result = _row_to_transfer(row)
+    webhooks.dispatch_event(
+        "transfer.completed",
+        {
+            "request_id": request_id,
+            "tenant_id": result["tenant_id"],
+            "current_unit_id": result["current_unit_id"],
+            "target_unit_id": result["target_unit_id"],
+            "fee_waived": result["fee_waived"],
+            "completed_at": result["completed_at"],
+        },
+    )
+    return result
