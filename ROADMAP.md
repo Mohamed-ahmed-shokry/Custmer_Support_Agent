@@ -1857,14 +1857,14 @@ Deliver an end-to-end **Resident Unit Transfers, Internal Upgrades & Waitlist Ma
 - Automated physical lease-reassignment of tenant records and prorated security-deposit ledger transfers are deferred to a future phase to keep `unit_transfers.py` decoupled and reversible.
 
 ### Acceptance Criteria
-- [ ] **AC1: Core Engine & SQLite Schema (`api/unit_transfers.py`)** — Table `unit_transfer_requests`, indexes, enums, deterministic seeds, CRUD, offer/response/inspection/completion workflows, summaries, and retention KPIs.
-- [ ] **AC2: Pydantic Schemas & Webhooks (`api/pydantic_models.py`, `api/db_utils.py`)** — 11 validation models and 6 `transfer.*` webhook events registered.
-- [ ] **AC3: FastAPI Endpoints & 1-Click Session Submission (`api/main.py`)** — All 12 `/transfers/*`, `/tenants/{id}/transfers/summary`, `/units/{id}/transfers/summary`, and `/sessions/{id}/transfers/submit` endpoints working with 400/404 validation.
-- [ ] **AC4: Conversational RAG Grounding & Macros (`api/tenant_context.py`)** — Context block and 5 template macros injected and verified.
-- [ ] **AC5: Streamlit Client Wrappers (`app/api_utils.py`)** — 9 typed API client wrappers with unit and error-path tests.
-- [ ] **AC6: Streamlit UI Board & Session Widget (`app/sidebar.py`)** — 3-tab `🔄 Unit Transfers & Waitlist` board and 1-click session widget rendered without errors.
-- [ ] **AC7: Automated Tests (`tests/`)** — Full unit/integration coverage across engine, models, routes, RAG, client, and UI with total coverage >= 80%.
-- [ ] **AC8: Version Bump & Documentation** — Version bumped to `0.59.0` in `pyproject.toml` and `api/settings.py`; `docs/API.md`, `README.md`, `ROADMAP.md`, and `docs/PROGRESS.md` updated.
+- [x] **AC1: Core Engine & SQLite Schema (`api/unit_transfers.py`)** — Table `unit_transfer_requests`, indexes, enums, deterministic seeds, CRUD, offer/response/inspection/completion workflows, summaries, and retention KPIs.
+- [x] **AC2: Pydantic Schemas & Webhooks (`api/pydantic_models.py`, `api/db_utils.py`)** — 11 validation models and 6 `transfer.*` webhook events registered.
+- [x] **AC3: FastAPI Endpoints & 1-Click Session Submission (`api/main.py`)** — All 12 `/transfers/*`, `/tenants/{id}/transfers/summary`, `/units/{id}/transfers/summary`, and `/sessions/{id}/transfers/submit` endpoints working with 400/404 validation.
+- [x] **AC4: Conversational RAG Grounding & Macros (`api/tenant_context.py`)** — Context block and 5 template macros injected and verified.
+- [x] **AC5: Streamlit Client Wrappers (`app/api_utils.py`)** — 9 typed API client wrappers with unit and error-path tests.
+- [x] **AC6: Streamlit UI Board & Session Widget (`app/sidebar.py`)** — 3-tab `🔄 Unit Transfers & Waitlist` board and 1-click session widget rendered without errors.
+- [x] **AC7: Automated Tests (`tests/`)** — Full unit/integration coverage across engine, models, routes, RAG, client, and UI with total coverage >= 80%.
+- [x] **AC8: Version Bump & Documentation** — Version bumped to `0.59.0` in `pyproject.toml` and `api/settings.py`; `docs/API.md`, `README.md`, `ROADMAP.md`, and `docs/PROGRESS.md` updated.
 - [ ] **AC9: 100% Green Local CI Parity & Remote GitHub Actions** — `ruff`, `mypy`, secret scan, full `pytest` (>= 80% coverage), and remote GitHub Actions CI (`test` + `e2e`) pass 100% on `HEAD`.
 
 ### Validation & CI Plan
@@ -1876,13 +1876,13 @@ Deliver an end-to-end **Resident Unit Transfers, Internal Upgrades & Waitlist Ma
 
 ### Micro-Task Breakdown
 - [x] Task 1: Define `v0.59.0` phase scope in `ROADMAP.md` and `docs/PROGRESS.md`.
-- [ ] Task 2: Implement `api/unit_transfers.py` (enums, schema, seeds, CRUD, offer/response, inspection, completion, summaries, KPIs) with unit tests.
-- [ ] Task 3: Register 6 `transfer.*` webhook events in `api/db_utils.py` and add 11 Pydantic schemas in `api/pydantic_models.py` with tests.
-- [ ] Task 4: Implement 12 FastAPI endpoints in `api/main.py` with integration tests.
-- [ ] Task 5: Implement RAG prompt grounding and 5 macro variables in `api/tenant_context.py` with tests.
-- [ ] Task 6: Implement 9 Streamlit API client helpers in `app/api_utils.py` with tests.
-- [ ] Task 7: Implement Streamlit 3-tab `🔄 Unit Transfers & Waitlist` board and 1-click session widget in `app/sidebar.py` with UI tests.
-- [ ] Task 8: Bump version to `0.59.0` and update `docs/API.md`, `README.md`, and `ROADMAP.md`.
+- [x] Task 2: Implement `api/unit_transfers.py` (enums, schema, seeds, CRUD, offer/response, inspection, completion, summaries, KPIs) with unit tests.
+- [x] Task 3: Register 6 `transfer.*` webhook events in `api/db_utils.py` and add 11 Pydantic schemas in `api/pydantic_models.py` with tests.
+- [x] Task 4: Implement 12 FastAPI endpoints in `api/main.py` with integration tests.
+- [x] Task 5: Implement RAG prompt grounding and 5 macro variables in `api/tenant_context.py` with tests.
+- [x] Task 6: Implement 9 Streamlit API client helpers in `app/api_utils.py` with tests.
+- [x] Task 7: Implement Streamlit 3-tab `🔄 Unit Transfers & Waitlist` board and 1-click session widget in `app/sidebar.py` with UI tests.
+- [x] Task 8: Bump version to `0.59.0` and update `docs/API.md`, `README.md`, and `ROADMAP.md`.
 - [ ] Task 9: Run full local CI-parity checks, open Draft PR, verify 100% green remote CI on `HEAD`, and finalize `docs/PROGRESS.md`.
 
 ---
