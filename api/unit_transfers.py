@@ -727,3 +727,92 @@ def complete_transfer_request(
         },
     )
     return result
+
+
+def _summarize_entity_transfers(items: list[dict[str, Any]]) -> dict[str, Any]:
+    """Compute summary counts for a tenant or unit's transfer requests."""
+    active = [i for i in items if i["status"] in ACTIVE_TRANSFER_STATUSES]
+    waitlisted = [i for i in items if i["status"] == TransferStatus.WAITLISTED.value]
+    completed = [i for i in items if i["status"] == TransferStatus.COMPLETED.value]
+    return {
+        "total_requests": len(items),
+        "active_requests": len(active),
+        "waitlisted_requests": len(waitlisted),
+        "completed_requests": len(completed),
+        "latest_request": items[0] if items else None,
+        "requests": items,
+    }
+
+
+def get_tenant_transfers_summary(tenant_id: str) -> dict[str, Any]:
+    """Return resident unit transfer and waitlist summary."""
+    items = list_transfer_requests(tenant_id=tenant_id, limit=200)
+    summary = _summarize_entity_transfers(items)
+    summary["tenant_id"] = tenant_id
+    return summary
+
+
+def get_unit_transfers_summary(unit_id: str) -> dict[str, Any]:
+    """Return unit-scoped transfer summary (inbound target or outbound current unit)."""
+    all_items = list_transfer_requests(limit=500)
+    matched = [
+        i
+        for i in all_items
+        if i["current_unit_id"] == unit_id or i.get("target_unit_id") == unit_id
+    ]
+    summary = _summarize_entity_transfers(matched)
+    summary["unit_id"] = unit_id
+    return summary
+
+
+def get_transfer_metrics_summary() -> dict[str, Any]:
+    """Compute portfolio-wide resident transfer and retention KPIs."""
+    items = list_transfer_requests(limit=500)
+    total = len(items)
+    active_items = [i for i in items if i["status"] in ACTIVE_TRANSFER_STATUSES]
+    waitlisted_items = [i for i in items if i["status"] == TransferStatus.WAITLISTED.value]
+    offered_items = [i for i in items if i["status"] == TransferStatus.UNIT_OFFERED.value]
+    approved_items = [i for i in items if i["status"] == TransferStatus.APPROVED.value]
+    completed_items = [i for i in items if i["status"] == TransferStatus.COMPLETED.value]
+    declined_items = [
+        i
+        for i in items
+        if i["status"] in {TransferStatus.DECLINED.value, TransferStatus.CANCELLED.value}
+    ]
+    closed_total = len(completed_items) + len(declined_items)
+    conversion_rate_pct = (
+        round((len(completed_items) / closed_total) * 100.0, 1) if closed_total > 0 else 0.0
+    )
+
+    deltas = [
+        float(i["rent_delta"])
+        for i in items
+        if i["current_rent"] > 0 and i["target_rent"] > 0
+    ]
+    avg_rent_delta = round(sum(deltas) / len(deltas), 2) if deltas else 0.0
+    fees_collected = round(
+        sum(float(i["transfer_fee"]) for i in completed_items if not i["fee_waived"]),
+        2,
+    )
+
+    by_reason: dict[str, int] = {}
+    by_status: dict[str, int] = {}
+    for item in items:
+        r = str(item["transfer_reason"])
+        s = str(item["status"])
+        by_reason[r] = by_reason.get(r, 0) + 1
+        by_status[s] = by_status.get(s, 0) + 1
+
+    return {
+        "total_requests": total,
+        "active_requests": len(active_items),
+        "waitlisted_requests": len(waitlisted_items),
+        "offered_requests": len(offered_items),
+        "approved_requests": len(approved_items),
+        "completed_requests": len(completed_items),
+        "conversion_rate_pct": conversion_rate_pct,
+        "avg_rent_delta": avg_rent_delta,
+        "total_transfer_fees_collected": fees_collected,
+        "by_reason": by_reason,
+        "by_status": by_status,
+    }
