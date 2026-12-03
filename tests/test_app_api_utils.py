@@ -4540,3 +4540,74 @@ def test_accommodations_client_api_utils_errors(monkeypatch):
     assert api_utils.complete_accommodation_request_api("acc_1") is None
     assert api_utils.get_tenant_accommodations_summary_api("tenant_1") is None
     assert api_utils.session_submit_accommodation_api("s1", {}) is None
+
+
+def test_unit_transfers_client_api_utils(monkeypatch):
+    """Verify resident unit transfer and waitlist API client helpers."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(api_utils, "st", fake_st)
+
+    class TransferRouter:
+        def get(self, url, **kwargs):
+            routes = [
+                ("/transfers/metrics", 200, {"total_requests": 2, "conversion_rate_pct": 100.0}),
+                ("/transfers", 200, {"requests": [{"id": "xfr_1"}], "total": 1}),
+                ("/transfers/summary", 200, {"tenant_id": "tenant_1", "active_requests": 1}),
+            ]
+            for suffix, code, payload in routes:
+                if url.endswith(suffix):
+                    return FakeResponse(code, payload)
+            return FakeResponse(404, {"detail": "Not found"})
+
+        def post(self, url, **kwargs):
+            routes = [
+                ("/transfers", 201, {"id": "xfr_new"}),
+                ("/transfers/submit", 201, {"id": "xfr_sess"}),
+                ("/offer-unit", 200, {"id": "xfr_1", "status": "unit_offered"}),
+                ("/respond-offer", 200, {"id": "xfr_1", "status": "offer_accepted"}),
+                ("/inspection", 200, {"id": "xfr_1", "status": "approved"}),
+                ("/complete", 200, {"id": "xfr_1", "status": "completed"}),
+            ]
+            for suffix, code, payload in routes:
+                if url.endswith(suffix):
+                    return FakeResponse(code, payload)
+            return FakeResponse(400, {"detail": "Bad request"})
+
+    monkeypatch.setattr(api_utils, "requests", TransferRouter())
+
+    expected_total = 2
+    assert api_utils.get_transfer_metrics_api()["total_requests"] == expected_total
+    assert api_utils.create_transfer_request_api({"desired_bedrooms": 2})["id"] == "xfr_new"
+    assert len(api_utils.list_transfer_requests_api(tenant_id="tenant_1")) == 1
+    assert (
+        api_utils.offer_transfer_unit_api("xfr_1", {"target_unit_id": "unit_202"})["status"]
+        == "unit_offered"
+    )
+    assert (
+        api_utils.respond_transfer_offer_api("xfr_1", {"accepted": True})["status"]
+        == "offer_accepted"
+    )
+    assert (
+        api_utils.record_transfer_inspection_api("xfr_1", {"inspection_status": "passed"})["status"]
+        == "approved"
+    )
+    assert api_utils.complete_transfer_request_api("xfr_1")["status"] == "completed"
+    assert api_utils.get_tenant_transfers_summary_api("tenant_1")["active_requests"] == 1
+    assert api_utils.session_submit_transfer_api("s1", {"desired_bedrooms": 2})["id"] == "xfr_sess"
+
+
+def test_unit_transfers_client_api_utils_errors(monkeypatch):
+    """Verify error handling and network exceptions in unit transfer API helpers."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(api_utils, "st", fake_st)
+    monkeypatch.setattr(api_utils, "requests", BoomRequests())
+
+    assert api_utils.get_transfer_metrics_api() is None
+    assert api_utils.create_transfer_request_api({}) is None
+    assert api_utils.list_transfer_requests_api() == []
+    assert api_utils.offer_transfer_unit_api("xfr_1", {}) is None
+    assert api_utils.respond_transfer_offer_api("xfr_1", {}) is None
+    assert api_utils.record_transfer_inspection_api("xfr_1", {}) is None
+    assert api_utils.complete_transfer_request_api("xfr_1") is None
+    assert api_utils.get_tenant_transfers_summary_api("tenant_1") is None
+    assert api_utils.session_submit_transfer_api("s1", {}) is None
