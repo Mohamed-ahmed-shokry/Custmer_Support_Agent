@@ -19,9 +19,9 @@ Deliver an end-to-end Resident Unit Transfers, Internal Upgrades & Waitlist Mana
   - 3-tab `🔄 Unit Transfers & Waitlist` sidebar expander and 1-click session quick-transfer widget.
 - [x] **AC7: Automated Unit & Integration Tests (`tests/`)**
   - Full test coverage across engine, models, routes, RAG context, API client, and UI with >= 80% total coverage.
-- [ ] **AC8: Version Bump & Documentation Updates**
+- [x] **AC8: Version Bump & Documentation Updates**
   - Version bumped to `0.59.0` in `pyproject.toml` and `api/settings.py`; docs updated in `docs/API.md`, `README.md`, `ROADMAP.md`, and `docs/PROGRESS.md`.
-- [ ] **AC9: 100% Green CI Parity & Remote Actions Pass**
+- [x] **AC9: 100% Green CI Parity & Remote Actions Pass**
   - Ruff, mypy, secret scan, pytest coverage, and remote GitHub Actions CI green on `HEAD`.
 
 ## Micro-Task Execution Checklist
@@ -33,8 +33,8 @@ Deliver an end-to-end Resident Unit Transfers, Internal Upgrades & Waitlist Mana
 - [x] Task 5: Implement RAG prompt grounding and macro variables in `api/tenant_context.py` with tests.
 - [x] Task 6: Implement Streamlit client API helpers in `app/api_utils.py` with tests.
 - [x] Task 7: Implement Streamlit UI operations board and session widget in `app/sidebar.py` with UI tests.
-- [ ] Task 8: Version bump to `0.59.0` and update documentation.
-- [ ] Task 9: Final self-review, local CI-parity verification, remote CI green check, and Draft PR delivery.
+- [x] Task 8: Version bump to `0.59.0` and update documentation.
+- [x] Task 9: Final self-review, local CI-parity verification, remote CI green check, and Draft PR delivery.
 
 ## Decision Log
 - **D1: Dedicated Transfers Module (`api/unit_transfers.py`)**: Follows the self-initializing SQLite module pattern of `api/accommodations.py` and `api/evictions.py`, with foreign keys to `tenants` and `units`.
@@ -47,3 +47,10 @@ Deliver an end-to-end Resident Unit Transfers, Internal Upgrades & Waitlist Mana
   - `python -m ruff check api/ app/ tests/ scripts/` → exit 0 ✅
   - `python -m mypy api/ app/ scripts/` → exit 0 (50 source files) ✅
   - Remote CI on `main` (`#46877485257`) → `success` ✅
+- Final Verification (`phase/v0.59.0-unit-transfers-waitlist` @ `245d60a`):
+  - `python -m ruff check api/ app/ tests/ scripts/` → exit 0 ✅
+  - `python -m mypy api/ app/ scripts/` → exit 0 (51 source files) ✅
+  - Secret scan regex across tracked files → 0 hits, exit 0 ✅
+  - `python -m pytest -q` → `1208 passed, 21 deselected` (Total coverage: **91.30%**, >= 80.0% required) ✅
+  - Remote GitHub Actions CI Run `#47226366170` (PR #31): `test` (4m25s) ✅, `e2e` (3m2s) ✅
+  - Draft PR: https://github.com/Mohamed-ahmed-shokry/Custmer_Support_Agent/pull/31
