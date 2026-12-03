@@ -25,6 +25,7 @@ from app.api_utils import (
     complete_inspection,
     complete_leasing_tour_api,
     complete_pm_task_api,
+    complete_transfer_request_api,
     complete_vendor_dispatch,
     convert_inspection_item_to_work_order,
     create_access_credential_api,
@@ -56,6 +57,7 @@ from app.api_utils import (
     create_sla_policy,
     create_support_agent,
     create_tenant,
+    create_transfer_request_api,
     create_unit,
     create_utility_invoice_api,
     create_vendor,
@@ -142,7 +144,9 @@ from app.api_utils import (
     get_tenant_pm_summary_api,
     get_tenant_sublet_summary_api,
     get_tenant_support_history,
+    get_tenant_transfers_summary_api,
     get_tenant_utilities_summary_api,
+    get_transfer_metrics_api,
     get_unit_insurance_summary_api,
     get_unit_leasing_summary_api,
     get_unit_owner_approvals_summary_api,
@@ -212,6 +216,7 @@ from app.api_utils import (
     list_tenant_vehicles_api,
     list_tenant_violation_notices_api,
     list_tenants,
+    list_transfer_requests_api,
     list_unauthorized_rental_alerts_api,
     list_units,
     list_utility_invoices_api,
@@ -224,6 +229,7 @@ from app.api_utils import (
     list_webhooks,
     list_work_order_dispatches,
     list_work_orders,
+    offer_transfer_unit_api,
     open_deposit_dispute_api,
     pickup_package_api,
     ping_webhook,
@@ -241,6 +247,7 @@ from app.api_utils import (
     record_pet_incident_api,
     record_session_payment,
     record_tenant_payment,
+    record_transfer_inspection_api,
     register_vehicle_api,
     reject_sublet_request_api,
     rename_collection,
@@ -248,6 +255,7 @@ from app.api_utils import (
     render_macro,
     request_accommodation_verification_api,
     resolve_deposit_dispute_api,
+    respond_transfer_offer_api,
     scan_knowledge_gaps,
     schedule_leasing_tour_api,
     screen_rental_application_api,
@@ -280,6 +288,7 @@ from app.api_utils import (
     session_submit_application_api,
     session_submit_insurance_api,
     session_submit_sublet_api,
+    session_submit_transfer_api,
     session_submit_violation_appeal_api,
     sign_lease_renewal,
     submit_rental_application_api,
@@ -1240,6 +1249,7 @@ def _render_linked_tenant_details(selected, tenant, unit):  # noqa: PLR0915
     _render_session_owner_approval_widget(selected, tenant)
     _render_session_eviction_widget(selected, tenant)
     _render_session_accommodation_widget(selected, tenant)
+    _render_session_transfer_widget(selected, tenant)
     _render_session_work_order_dispatch(selected)
 
     if st.sidebar.button("Unlink Resident", key=f"btn_unlink_tenant_{selected}"):
@@ -7030,6 +7040,7 @@ def display_sidebar():
     _render_owner_portal_board()
     _render_evictions_board()
     _render_accommodations_board()
+    _render_transfers_board()
     _render_knowledge_studio()
     _render_ops_metrics()
 
@@ -8326,3 +8337,178 @@ def _render_accommodations_board() -> None:
             _render_accommodations_submit_tab()
         with tab3:
             _render_accommodations_kpis_tab()
+
+
+def _render_session_transfer_widget(session_id: str, tenant: dict[str, Any]) -> None:
+    """Render 1-click resident unit transfer / waitlist submission widget for a session."""
+    tenant_id = str(tenant.get("id") or "")
+    if not tenant_id:
+        return
+
+    with st.expander("🔄 Unit Transfer & Waitlist Quick Request"):
+        summary = get_tenant_transfers_summary_api(tenant_id)
+        if summary:
+            st.markdown(
+                f"**Active Transfers:** `{summary.get('active_requests', 0)}` | "
+                f"**Waitlisted:** `{summary.get('waitlisted_requests', 0)}` | "
+                f"**Completed:** `{summary.get('completed_requests', 0)}`"
+            )
+        reason = st.selectbox(
+            "Transfer Reason",
+            [
+                "upgrade",
+                "downsize",
+                "accessibility",
+                "relocation",
+                "noise_or_neighbor",
+                "lease_renewal_switch",
+                "other",
+            ],
+            key=f"sess_xfr_reason_{session_id}",
+        )
+        priority = st.selectbox(
+            "Waitlist Priority",
+            ["standard", "renewal_loyalty", "medical_ada", "urgent_habitability"],
+            key=f"sess_xfr_prio_{session_id}",
+        )
+        bedrooms = st.number_input(
+            "Desired Bedrooms",
+            min_value=0,
+            max_value=6,
+            value=2,
+            key=f"sess_xfr_beds_{session_id}",
+        )
+        notes = st.text_input(
+            "Transfer Notes",
+            value="Resident requests internal unit upgrade.",
+            key=f"sess_xfr_notes_{session_id}",
+        )
+        if st.button(
+            "Submit Transfer Request", key=f"btn_sess_xfr_submit_{session_id}"
+        ) and session_submit_transfer_api(
+            session_id,
+            {
+                "desired_bedrooms": int(bedrooms),
+                "transfer_reason": reason,
+                "waitlist_priority": priority,
+                "notes": notes,
+            },
+        ):
+            st.success("Unit transfer / waitlist request submitted!")
+            st.rerun()
+
+
+def _render_transfers_active_tab() -> None:
+    """Render active resident unit transfers and waitlist with quick lifecycle buttons."""
+    items = list_transfer_requests_api()
+    st.caption(f"Showing **{len(items)}** unit transfer & waitlist requests.")
+    for item in items[:15]:
+        rid = str(item.get("id") or "")
+        wl = item.get("waitlist_position")
+        wl_tag = f" | WL `#{wl}`" if wl is not None else ""
+        target = item.get("target_unit_id") or "TBD"
+        st.markdown(
+            f"**{rid}** (`{item.get('current_unit_id')}` → `{target}`) | "
+            f"`{item.get('status')}` | `{item.get('transfer_reason')}`{wl_tag} | "
+            f"Insp: `{item.get('pre_transfer_inspection_status')}`"
+        )
+        status = str(item.get("status") or "")
+        if status in ("requested", "waitlisted"):
+            if st.button("Offer Unit 102", key=f"btn_xfr_offer_{rid}") and offer_transfer_unit_api(
+                rid, {"target_unit_id": "unit_102", "notes": "Offered via operations board."}
+            ):
+                st.success(f"Offered unit for {rid}.")
+                st.rerun()
+        elif status == "unit_offered":
+            b1, b2 = st.columns(2)
+            if b1.button("Accept Offer", key=f"btn_xfr_acc_{rid}") and respond_transfer_offer_api(
+                rid, {"accepted": True, "notes": "Accepted via board."}
+            ):
+                st.success(f"Offer accepted for {rid}.")
+                st.rerun()
+            if b2.button("Decline", key=f"btn_xfr_dec_{rid}") and respond_transfer_offer_api(
+                rid, {"accepted": False, "notes": "Declined via board."}
+            ):
+                st.warning(f"Offer declined for {rid}.")
+                st.rerun()
+        elif status in ("offer_accepted", "inspection_pending"):
+            if st.button(
+                "Pass Inspection", key=f"btn_xfr_insp_{rid}"
+            ) and record_transfer_inspection_api(
+                rid, {"inspection_status": "passed", "notes": "Passed pre-transfer walkthrough."}
+            ):
+                st.success(f"Inspection passed & transfer {rid} approved!")
+                st.rerun()
+        elif status == "approved" and st.button(
+            "Complete Transfer", key=f"btn_xfr_comp_{rid}"
+        ) and complete_transfer_request_api(rid, {"notes": "Completed via board."}):
+            st.success(f"Transfer {rid} completed!")
+            st.rerun()
+
+
+def _render_transfers_new_tab() -> None:
+    """Render new resident unit transfer / waitlist intake form."""
+    st.caption("Log New Unit Transfer / Waitlist Request")
+    t_id = st.text_input("Tenant ID", value="tenant_1", key="xfr_new_tenant")
+    u_id = st.text_input("Current Unit ID", value="unit_101", key="xfr_new_unit")
+    beds = st.number_input("Desired Bedrooms", min_value=0, max_value=6, value=2, key="xfr_new_b")
+    reason = st.selectbox(
+        "Transfer Reason",
+        [
+            "upgrade",
+            "downsize",
+            "accessibility",
+            "relocation",
+            "noise_or_neighbor",
+            "lease_renewal_switch",
+            "other",
+        ],
+        key="xfr_new_reason",
+    )
+    priority = st.selectbox(
+        "Waitlist Priority",
+        ["standard", "renewal_loyalty", "medical_ada", "urgent_habitability"],
+        key="xfr_new_prio",
+    )
+    if st.button("Create Transfer Request", key="btn_xfr_create") and create_transfer_request_api(
+        {
+            "tenant_id": t_id,
+            "current_unit_id": u_id,
+            "desired_bedrooms": int(beds),
+            "transfer_reason": reason,
+            "waitlist_priority": priority,
+        }
+    ):
+        st.success("Unit transfer request created.")
+        st.rerun()
+
+
+def _render_transfers_kpis_tab() -> None:
+    """Render portfolio resident transfer and retention KPIs."""
+    metrics = get_transfer_metrics_api()
+    if metrics:
+        c1, c2 = st.columns(2)
+        c1.metric("Active Transfers", metrics.get("active_requests", 0))
+        c2.metric("Conversion Rate", f"{metrics.get('conversion_rate_pct', 0.0)}%")
+        c3, c4 = st.columns(2)
+        c3.metric("Avg Rent Delta", f"${metrics.get('avg_rent_delta', 0.0):,.2f}")
+        c4.metric(
+            "Fees Collected", f"${metrics.get('total_transfer_fees_collected', 0.0):,.2f}"
+        )
+        st.caption(
+            f"Waitlisted: {metrics.get('waitlisted_requests', 0)} | "
+            f"Offered: {metrics.get('offered_requests', 0)} | "
+            f"Completed: {metrics.get('completed_requests', 0)}"
+        )
+
+
+def _render_transfers_board() -> None:
+    """Render sidebar expander for Resident Unit Transfers & Waitlist Management."""
+    with st.expander("🔄 Unit Transfers & Waitlist"):
+        tab1, tab2, tab3 = st.tabs(["Active Transfers", "New Transfer", "Retention KPIs"])
+        with tab1:
+            _render_transfers_active_tab()
+        with tab2:
+            _render_transfers_new_tab()
+        with tab3:
+            _render_transfers_kpis_tab()
