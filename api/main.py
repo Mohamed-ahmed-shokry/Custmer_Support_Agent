@@ -41,6 +41,7 @@ from api import (
     sla,
     sublets,
     tenant_context,
+    unit_transfers,
     utilities,
     vendors,
     webhooks,
@@ -511,6 +512,11 @@ from api.pydantic_models import (
     TenantSupportHistorySessionItem,
     TenantUpdateRequest,
     TenantUtilitiesSummaryResponse,
+    TransferCreateRequest,
+    TransferItem,
+    TransferListResponse,
+    TransferMetricsResponse,
+    TransferUpdateRequest,
     UnauthorizedRentalFineRequest,
     UnauthorizedRentalItem,
     UnauthorizedRentalListResponse,
@@ -10259,3 +10265,89 @@ def session_submit_accommodation_route(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return AccommodationItem(**created)
+
+
+# --- Resident Unit Transfers & Internal Waitlist Routes (v0.59.0) ---
+
+
+@app.get("/transfers/metrics", response_model=TransferMetricsResponse)
+def get_transfer_metrics_route():
+    """Retrieve portfolio-wide resident unit transfer and retention KPIs."""
+    return TransferMetricsResponse(**unit_transfers.get_transfer_metrics_summary())
+
+
+@app.post("/transfers", response_model=TransferItem, status_code=201)
+def create_transfer_route(request: TransferCreateRequest):
+    """Create a new resident unit transfer or internal waitlist request."""
+    try:
+        created = unit_transfers.create_transfer_request(
+            tenant_id=request.tenant_id,
+            current_unit_id=request.current_unit_id,
+            target_unit_id=request.target_unit_id,
+            desired_bedrooms=request.desired_bedrooms,
+            transfer_reason=request.transfer_reason,
+            preferred_move_date=request.preferred_move_date,
+            waitlist_priority=request.waitlist_priority,
+            transfer_fee=request.transfer_fee,
+            fee_waived=request.fee_waived,
+            current_rent=request.current_rent,
+            target_rent=request.target_rent,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        status_code = 404 if "not found" in str(exc).lower() else 400
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return TransferItem(**created)
+
+
+@app.get("/transfers", response_model=TransferListResponse)
+def list_transfers_route(  # noqa: PLR0913, PLR0917
+    tenant_id: str | None = None,
+    current_unit_id: str | None = None,
+    target_unit_id: str | None = None,
+    status: str | None = None,
+    waitlist_priority: str | None = None,
+    limit: int = 100,
+):
+    """List resident unit transfer requests with optional filters."""
+    items = unit_transfers.list_transfer_requests(
+        tenant_id=tenant_id,
+        current_unit_id=current_unit_id,
+        target_unit_id=target_unit_id,
+        status=status,
+        waitlist_priority=waitlist_priority,
+        limit=limit,
+    )
+    return TransferListResponse(
+        requests=[TransferItem(**i) for i in items],
+        total=len(items),
+    )
+
+
+@app.get("/transfers/{request_id}", response_model=TransferItem)
+def get_transfer_route(request_id: str):
+    """Retrieve a single unit transfer request by ID."""
+    item = unit_transfers.get_transfer_request(request_id)
+    if not item:
+        raise HTTPException(status_code=404, detail=f"Transfer request not found: {request_id}")
+    return TransferItem(**item)
+
+
+@app.patch("/transfers/{request_id}", response_model=TransferItem)
+def update_transfer_route(request_id: str, request: TransferUpdateRequest):
+    """Update editable fields on a unit transfer request."""
+    try:
+        updated = unit_transfers.update_transfer_request(
+            request_id,
+            status=request.status,
+            waitlist_priority=request.waitlist_priority,
+            preferred_move_date=request.preferred_move_date,
+            transfer_fee=request.transfer_fee,
+            fee_waived=request.fee_waived,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Transfer request not found: {request_id}")
+    return TransferItem(**updated)
