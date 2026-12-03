@@ -1840,6 +1840,53 @@ Via the API and Streamlit UI, property managers and residents can:
 - [x] Task 8: Version bump to `0.46.0` and documentation updates in `docs/API.md` and `README.md`.
 - [x] Task 9: Final local and remote CI verification, Draft PR delivery, and final delivery report.
 
+## v0.59.0 — Resident Unit Transfers, Internal Upgrades & Waitlist Management Engine (IN PROGRESS)
+
+### Objective
+Deliver an end-to-end **Resident Unit Transfers, Internal Upgrades & Waitlist Management Engine** (`api/unit_transfers.py`) enabling property teams and support agents to manage internal resident unit transfer requests, priority waitlists, unit offers and resident responses, pre-transfer inspections, transfer fees/waivers, retention KPIs, real-time webhooks, conversational RAG grounding, template macros, and a Streamlit operations board.
+
+### Scope
+- **Core Engine (`api/unit_transfers.py`):** SQLite `unit_transfer_requests` table with indexes, foreign keys to `tenants`/`units`, StrEnums (`TransferReason`, `TransferStatus`, `WaitlistPriority`, `PreTransferInspectionStatus`), deterministic seed data, CRUD, unit offering, resident offer response, pre-transfer inspection tracking, completion & fee waiver handling, tenant/unit summaries, and portfolio retention KPIs.
+- **Webhooks & Schemas (`api/db_utils.py`, `api/pydantic_models.py`):** 6 `transfer.*` webhook events and 11 Pydantic validation models.
+- **FastAPI Routes (`api/main.py`):** 12 REST endpoints covering metrics, CRUD, offer-unit, respond-offer, inspection, complete, tenant/unit summaries, and 1-click session submission.
+- **Conversational RAG & Macros (`api/tenant_context.py`):** `[RESIDENT UNIT TRANSFERS & INTERNAL WAITLIST]` context block and 5 auto-resolving prompt macros (`{transfer_active_count}`, `{transfer_latest_status}`, `{transfer_waitlist_position}`, `{transfer_target_unit}`, `{transfer_inspection_status}`).
+- **Streamlit Client & UI (`app/api_utils.py`, `app/sidebar.py`):** 9 typed API client helpers, 3-tab `🔄 Unit Transfers & Waitlist` sidebar board (`Active Transfers`, `New Transfer`, `Retention KPIs`), and 1-click session quick-transfer widget.
+- **Tests & Docs:** Unit, model, route, RAG, client, and UI tests; version bump to `0.59.0`; updated `docs/API.md`, `README.md`, `ROADMAP.md`, and `docs/PROGRESS.md`.
+
+### Exclusions
+- Automated physical lease-reassignment of tenant records and prorated security-deposit ledger transfers are deferred to a future phase to keep `unit_transfers.py` decoupled and reversible.
+
+### Acceptance Criteria
+- [ ] **AC1: Core Engine & SQLite Schema (`api/unit_transfers.py`)** — Table `unit_transfer_requests`, indexes, enums, deterministic seeds, CRUD, offer/response/inspection/completion workflows, summaries, and retention KPIs.
+- [ ] **AC2: Pydantic Schemas & Webhooks (`api/pydantic_models.py`, `api/db_utils.py`)** — 11 validation models and 6 `transfer.*` webhook events registered.
+- [ ] **AC3: FastAPI Endpoints & 1-Click Session Submission (`api/main.py`)** — All 12 `/transfers/*`, `/tenants/{id}/transfers/summary`, `/units/{id}/transfers/summary`, and `/sessions/{id}/transfers/submit` endpoints working with 400/404 validation.
+- [ ] **AC4: Conversational RAG Grounding & Macros (`api/tenant_context.py`)** — Context block and 5 template macros injected and verified.
+- [ ] **AC5: Streamlit Client Wrappers (`app/api_utils.py`)** — 9 typed API client wrappers with unit and error-path tests.
+- [ ] **AC6: Streamlit UI Board & Session Widget (`app/sidebar.py`)** — 3-tab `🔄 Unit Transfers & Waitlist` board and 1-click session widget rendered without errors.
+- [ ] **AC7: Automated Tests (`tests/`)** — Full unit/integration coverage across engine, models, routes, RAG, client, and UI with total coverage >= 80%.
+- [ ] **AC8: Version Bump & Documentation** — Version bumped to `0.59.0` in `pyproject.toml` and `api/settings.py`; `docs/API.md`, `README.md`, `ROADMAP.md`, and `docs/PROGRESS.md` updated.
+- [ ] **AC9: 100% Green Local CI Parity & Remote GitHub Actions** — `ruff`, `mypy`, secret scan, full `pytest` (>= 80% coverage), and remote GitHub Actions CI (`test` + `e2e`) pass 100% on `HEAD`.
+
+### Validation & CI Plan
+- `python -m ruff check api/ app/ tests/ scripts/`
+- `python -m mypy api/ app/ scripts/`
+- Secret scan regex across tracked files
+- `python -m pytest` (enforces `--cov=api --cov=app --cov-fail-under=80`)
+- Remote GitHub Actions CI (`test` + Playwright `e2e`) on Draft PR
+
+### Micro-Task Breakdown
+- [x] Task 1: Define `v0.59.0` phase scope in `ROADMAP.md` and `docs/PROGRESS.md`.
+- [ ] Task 2: Implement `api/unit_transfers.py` (enums, schema, seeds, CRUD, offer/response, inspection, completion, summaries, KPIs) with unit tests.
+- [ ] Task 3: Register 6 `transfer.*` webhook events in `api/db_utils.py` and add 11 Pydantic schemas in `api/pydantic_models.py` with tests.
+- [ ] Task 4: Implement 12 FastAPI endpoints in `api/main.py` with integration tests.
+- [ ] Task 5: Implement RAG prompt grounding and 5 macro variables in `api/tenant_context.py` with tests.
+- [ ] Task 6: Implement 9 Streamlit API client helpers in `app/api_utils.py` with tests.
+- [ ] Task 7: Implement Streamlit 3-tab `🔄 Unit Transfers & Waitlist` board and 1-click session widget in `app/sidebar.py` with UI tests.
+- [ ] Task 8: Bump version to `0.59.0` and update `docs/API.md`, `README.md`, and `ROADMAP.md`.
+- [ ] Task 9: Run full local CI-parity checks, open Draft PR, verify 100% green remote CI on `HEAD`, and finalize `docs/PROGRESS.md`.
+
+---
+
 ## v0.58.0 — Fair Housing & ADA Reasonable Accommodation / Modification Requests Engine (COMPLETED)
 
 Deliver an end-to-end Fair Housing Act (FHA) & ADA Reasonable Accommodation and Physical Unit Modification Requests Engine (`api/accommodations.py`). The system tracks resident accommodation and modification requests (`accommodation_requests` across `assistance_animal`, `accessible_parking`, `physical_unit_modification`, `lease_policy_exception`, `communication_aid`, `transfer_accessible_unit`, and `other`), manages the statutory interactive process and 10-day response SLA (`response_due_date`, `is_response_overdue`), tracks disability-nexus verification status (`not_required`, `pending`, `received`, `verified`, `insufficient`) without storing sensitive medical diagnoses, supports approval, alternative-accommodation offers, denial, and completion workflows, dispatches 6 real-time webhooks (`accommodation.submitted`, `accommodation.verification_requested`, `accommodation.approved`, `accommodation.denied`, `accommodation.completed`, `accommodation.sla_overdue`), grounds active requests into conversational RAG context (`[FAIR HOUSING & ADA ACCOMMODATION REQUESTS]`), resolves 5 compliance macro variables (`{accommodation_active_count}`, `{accommodation_latest_title}`, `{accommodation_latest_status}`, `{accommodation_verification_status}`, `{accommodation_response_due}`), and provides a 3-tab Streamlit operations board plus 1-click resident session submission.
