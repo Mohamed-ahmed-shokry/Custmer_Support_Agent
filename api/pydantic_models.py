@@ -5614,3 +5614,116 @@ class SessionSubmitAccommodationRequest(BaseModel):
     estimated_cost: float = Field(default=0.0, ge=0.0)
     cost_bearer: str = Field(default="na", max_length=20)
     interactive_notes: str = Field(default="", max_length=2000)
+
+
+# ---------------------------------------------------------------------------
+# Resident Unit Transfers & Internal Waitlist Models (v0.59.0)
+# ---------------------------------------------------------------------------
+
+
+class TransferCreateRequest(BaseModel):
+    tenant_id: str = Field(..., min_length=1, max_length=80)
+    current_unit_id: str = Field(..., min_length=1, max_length=80)
+    target_unit_id: str | None = Field(default=None, max_length=80)
+    desired_bedrooms: int = Field(default=2, ge=0, le=10)
+    transfer_reason: str = Field(default="upgrade", max_length=40)
+    preferred_move_date: str | None = Field(default=None, max_length=30)
+    waitlist_priority: str = Field(default="standard", max_length=40)
+    transfer_fee: float = Field(default=350.0, ge=0.0)
+    fee_waived: bool = False
+    current_rent: float = Field(default=0.0, ge=0.0)
+    target_rent: float = Field(default=0.0, ge=0.0)
+    notes: str = Field(default="", max_length=2000)
+
+
+class TransferUpdateRequest(BaseModel):
+    status: str | None = Field(default=None, max_length=40)
+    waitlist_priority: str | None = Field(default=None, max_length=40)
+    preferred_move_date: str | None = Field(default=None, max_length=30)
+    transfer_fee: float | None = Field(default=None, ge=0.0)
+    fee_waived: bool | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class TransferOfferUnitRequest(BaseModel):
+    target_unit_id: str = Field(..., min_length=1, max_length=80)
+    target_rent: float | None = Field(default=None, ge=0.0)
+    notes: str = Field(default="", max_length=2000)
+
+
+class TransferOfferResponseRequest(BaseModel):
+    accepted: bool
+    notes: str = Field(default="", max_length=2000)
+
+
+class TransferInspectionRequest(BaseModel):
+    inspection_status: str = Field(..., min_length=3, max_length=30)
+    notes: str = Field(default="", max_length=2000)
+
+
+class TransferCompleteRequest(BaseModel):
+    waive_fee: bool | None = None
+    notes: str = Field(default="", max_length=2000)
+
+
+class TransferItem(BaseModel):
+    id: str
+    tenant_id: str
+    current_unit_id: str
+    target_unit_id: str | None = None
+    desired_bedrooms: int = 2
+    transfer_reason: str
+    preferred_move_date: str
+    status: str
+    waitlist_priority: str
+    waitlist_position: int | None = None
+    transfer_fee: float = 350.0
+    fee_waived: bool = False
+    pre_transfer_inspection_status: str = "not_scheduled"
+    current_rent: float = 0.0
+    target_rent: float = 0.0
+    rent_delta: float = 0.0
+    notes: str = ""
+    offered_at: str | None = None
+    completed_at: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class TransferListResponse(BaseModel):
+    requests: list[TransferItem] = Field(default_factory=list)
+    total: int = 0
+
+
+class TransferEntitySummaryResponse(BaseModel):
+    tenant_id: str | None = None
+    unit_id: str | None = None
+    total_requests: int = 0
+    active_requests: int = 0
+    waitlisted_requests: int = 0
+    completed_requests: int = 0
+    latest_request: TransferItem | None = None
+    requests: list[TransferItem] = Field(default_factory=list)
+
+
+class TransferMetricsResponse(BaseModel):
+    total_requests: int = 0
+    active_requests: int = 0
+    waitlisted_requests: int = 0
+    offered_requests: int = 0
+    approved_requests: int = 0
+    completed_requests: int = 0
+    conversion_rate_pct: float = 0.0
+    avg_rent_delta: float = 0.0
+    total_transfer_fees_collected: float = 0.0
+    by_reason: dict[str, int] = Field(default_factory=dict)
+    by_status: dict[str, int] = Field(default_factory=dict)
+
+
+class SessionSubmitTransferRequest(BaseModel):
+    target_unit_id: str | None = Field(default=None, max_length=80)
+    desired_bedrooms: int = Field(default=2, ge=0, le=10)
+    transfer_reason: str = Field(default="upgrade", max_length=40)
+    preferred_move_date: str | None = Field(default=None, max_length=30)
+    waitlist_priority: str = Field(default="standard", max_length=40)
+    notes: str = Field(default="", max_length=2000)
