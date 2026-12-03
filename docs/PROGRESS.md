@@ -7,7 +7,7 @@ Deliver an end-to-end Resident Unit Transfers, Internal Upgrades & Waitlist Mana
 
 - [x] **AC1: Core Engine & SQLite Schema (`api/unit_transfers.py`)**
   - Table `unit_transfer_requests` with indexes, foreign keys, enums, deterministic seeds, CRUD, unit offering, offer response, pre-transfer inspection, completion/fee waiver, summaries, and retention KPIs.
-- [ ] **AC2: Pydantic Validation Schemas & Webhook Events (`api/pydantic_models.py`, `api/db_utils.py`)**
+- [x] **AC2: Pydantic Validation Schemas & Webhook Events (`api/pydantic_models.py`, `api/db_utils.py`)**
   - 11 request/response models and 6 `transfer.*` webhook events registered.
 - [ ] **AC3: FastAPI Endpoints & 1-Click Session Submission (`api/main.py`)**
   - 12 endpoints for `/transfers/*`, `/tenants/{id}/transfers/summary`, `/units/{id}/transfers/summary`, and `/sessions/{id}/transfers/submit`.
@@ -28,7 +28,7 @@ Deliver an end-to-end Resident Unit Transfers, Internal Upgrades & Waitlist Mana
 
 - [x] Task 1: Define v0.59.0 phase scope in `ROADMAP.md` and `docs/PROGRESS.md`.
 - [x] Task 2: Implement `api/unit_transfers.py` (enums, schema, seeds, CRUD, offer/response, inspection, completion, summaries, KPIs) with unit tests.
-- [ ] Task 3: Register `transfer.*` webhook events in `api/db_utils.py` and add Pydantic schemas in `api/pydantic_models.py` with tests.
+- [x] Task 3: Register `transfer.*` webhook events in `api/db_utils.py` and add Pydantic schemas in `api/pydantic_models.py` with tests.
 - [ ] Task 4: Implement FastAPI endpoints and 1-click session submission in `api/main.py` with route integration tests.
 - [ ] Task 5: Implement RAG prompt grounding and macro variables in `api/tenant_context.py` with tests.
 - [ ] Task 6: Implement Streamlit client API helpers in `app/api_utils.py` with tests.
