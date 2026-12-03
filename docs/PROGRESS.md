@@ -13,7 +13,7 @@ Deliver an end-to-end Resident Unit Transfers, Internal Upgrades & Waitlist Mana
   - 12 endpoints for `/transfers/*`, `/tenants/{id}/transfers/summary`, `/units/{id}/transfers/summary`, and `/sessions/{id}/transfers/submit`.
 - [x] **AC4: Conversational RAG Grounding & Prompt Macros (`api/tenant_context.py`)**
   - Context block `[RESIDENT UNIT TRANSFERS & INTERNAL WAITLIST]` and 5 macro variables (`{transfer_active_count}`, `{transfer_latest_status}`, `{transfer_waitlist_position}`, `{transfer_target_unit}`, `{transfer_inspection_status}`).
-- [ ] **AC5: Streamlit API Client Helpers (`app/api_utils.py`)**
+- [x] **AC5: Streamlit API Client Helpers (`app/api_utils.py`)**
   - 9 typed client API wrappers for all unit transfer endpoints.
 - [ ] **AC6: Streamlit UI Operations Board & Session Widget (`app/sidebar.py`)**
   - 3-tab `🔄 Unit Transfers & Waitlist` sidebar expander and 1-click session quick-transfer widget.
@@ -31,7 +31,7 @@ Deliver an end-to-end Resident Unit Transfers, Internal Upgrades & Waitlist Mana
 - [x] Task 3: Register `transfer.*` webhook events in `api/db_utils.py` and add Pydantic schemas in `api/pydantic_models.py` with tests.
 - [x] Task 4: Implement FastAPI endpoints and 1-click session submission in `api/main.py` with route integration tests.
 - [x] Task 5: Implement RAG prompt grounding and macro variables in `api/tenant_context.py` with tests.
-- [ ] Task 6: Implement Streamlit client API helpers in `app/api_utils.py` with tests.
+- [x] Task 6: Implement Streamlit client API helpers in `app/api_utils.py` with tests.
 - [ ] Task 7: Implement Streamlit UI operations board and session widget in `app/sidebar.py` with UI tests.
 - [ ] Task 8: Version bump to `0.59.0` and update documentation.
 - [ ] Task 9: Final self-review, local CI-parity verification, remote CI green check, and Draft PR delivery.
