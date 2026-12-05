@@ -7,6 +7,7 @@ import secrets
 import sqlite3
 from datetime import UTC
 from enum import StrEnum
+from typing import Any
 
 from api import db_utils
 
@@ -312,4 +313,97 @@ def _seed_turnovers_data(cursor: sqlite3.Cursor) -> None:
             now_iso,
             now_iso,
         ),
+    )
+
+
+def _is_turnover_overdue(status: str, target_ready_date: str) -> bool:
+    """Return True if an active turnover is past its target_ready_date."""
+    if status not in ACTIVE_TURNOVER_STATUSES:
+        return False
+    try:
+        target = datetime.date.fromisoformat(target_ready_date[:10])
+    except ValueError:
+        return False
+    return target < datetime.datetime.now(UTC).date()
+
+
+def _serialize_task(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "turnover_id": row["turnover_id"],
+        "trade": row["trade"],
+        "title": row["title"],
+        "status": row["status"],
+        "assigned_vendor": row["assigned_vendor"],
+        "estimated_cost": round(float(row["estimated_cost"]), 2),
+        "actual_cost": round(float(row["actual_cost"]), 2),
+        "notes": row["notes"],
+        "completed_at": row["completed_at"],
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
+
+
+def _fetch_tasks_for_turnover(cursor: sqlite3.Cursor, turnover_id: str) -> list[dict[str, Any]]:
+    cursor.execute(
+        "SELECT * FROM turnover_tasks WHERE turnover_id = ? ORDER BY created_at ASC, id ASC",
+        (turnover_id,),
+    )
+    return [_serialize_task(r) for r in cursor.fetchall()]
+
+
+def _serialize_turnover(
+    row: sqlite3.Row,
+    tasks: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    task_list = tasks if tasks is not None else []
+    completed_count = sum(
+        1
+        for t in task_list
+        if t["status"] in (TurnoverTaskStatus.COMPLETED.value, TurnoverTaskStatus.SKIPPED.value)
+    )
+    return {
+        "id": row["id"],
+        "unit_id": row["unit_id"],
+        "outgoing_tenant_id": row["outgoing_tenant_id"],
+        "incoming_tenant_id": row["incoming_tenant_id"],
+        "turnover_reason": row["turnover_reason"],
+        "status": row["status"],
+        "move_out_date": row["move_out_date"],
+        "target_ready_date": row["target_ready_date"],
+        "actual_ready_date": row["actual_ready_date"],
+        "projected_move_in_date": row["projected_move_in_date"],
+        "estimated_cost": round(float(row["estimated_cost"]), 2),
+        "actual_cost": round(float(row["actual_cost"]), 2),
+        "qc_status": row["qc_status"],
+        "qc_inspector": row["qc_inspector"],
+        "qc_notes": row["qc_notes"],
+        "notes": row["notes"],
+        "is_overdue": _is_turnover_overdue(str(row["status"]), str(row["target_ready_date"])),
+        "tasks_total": len(task_list),
+        "tasks_completed": completed_count,
+        "tasks": task_list,
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
+
+
+def _recompute_turnover_costs(cursor: sqlite3.Cursor, turnover_id: str) -> None:
+    """Recompute estimated_cost and actual_cost on unit_turnovers from its tasks."""
+    cursor.execute(
+        """
+        SELECT COALESCE(SUM(estimated_cost), 0.0), COALESCE(SUM(actual_cost), 0.0)
+        FROM turnover_tasks
+        WHERE turnover_id = ?
+        """,
+        (turnover_id,),
+    )
+    est_sum, act_sum = cursor.fetchone()
+    cursor.execute(
+        """
+        UPDATE unit_turnovers
+        SET estimated_cost = ?, actual_cost = ?, updated_at = ?
+        WHERE id = ?
+        """,
+        (round(float(est_sum), 2), round(float(act_sum), 2), _now_iso(), turnover_id),
     )
