@@ -58,6 +58,7 @@ from app.api_utils import (
     create_support_agent,
     create_tenant,
     create_transfer_request_api,
+    create_turnover_api,
     create_unit,
     create_utility_invoice_api,
     create_vendor,
@@ -147,9 +148,11 @@ from app.api_utils import (
     get_tenant_transfers_summary_api,
     get_tenant_utilities_summary_api,
     get_transfer_metrics_api,
+    get_turnover_metrics_api,
     get_unit_insurance_summary_api,
     get_unit_leasing_summary_api,
     get_unit_owner_approvals_summary_api,
+    get_unit_turnovers_summary_api,
     get_unit_utilities_summary_api,
     get_unit_work_orders,
     get_utility_metrics_api,
@@ -217,6 +220,7 @@ from app.api_utils import (
     list_tenant_violation_notices_api,
     list_tenants,
     list_transfer_requests_api,
+    list_turnovers_api,
     list_unauthorized_rental_alerts_api,
     list_units,
     list_utility_invoices_api,
@@ -229,6 +233,7 @@ from app.api_utils import (
     list_webhooks,
     list_work_order_dispatches,
     list_work_orders,
+    mark_turnover_occupied_api,
     offer_transfer_unit_api,
     open_deposit_dispute_api,
     pickup_package_api,
@@ -248,6 +253,7 @@ from app.api_utils import (
     record_session_payment,
     record_tenant_payment,
     record_transfer_inspection_api,
+    record_turnover_qc_api,
     register_vehicle_api,
     reject_sublet_request_api,
     rename_collection,
@@ -289,6 +295,7 @@ from app.api_utils import (
     session_submit_insurance_api,
     session_submit_sublet_api,
     session_submit_transfer_api,
+    session_submit_turnover_api,
     session_submit_violation_appeal_api,
     sign_lease_renewal,
     submit_rental_application_api,
@@ -1250,6 +1257,7 @@ def _render_linked_tenant_details(selected, tenant, unit):  # noqa: PLR0915
     _render_session_eviction_widget(selected, tenant)
     _render_session_accommodation_widget(selected, tenant)
     _render_session_transfer_widget(selected, tenant)
+    _render_session_turnover_widget(selected, tenant)
     _render_session_work_order_dispatch(selected)
 
     if st.sidebar.button("Unlink Resident", key=f"btn_unlink_tenant_{selected}"):
@@ -7041,6 +7049,7 @@ def display_sidebar():
     _render_evictions_board()
     _render_accommodations_board()
     _render_transfers_board()
+    _render_turnovers_board()
     _render_knowledge_studio()
     _render_ops_metrics()
 
@@ -8512,3 +8521,131 @@ def _render_transfers_board() -> None:
             _render_transfers_new_tab()
         with tab3:
             _render_transfers_kpis_tab()
+
+
+def _render_session_turnover_widget(session_id: str, tenant: dict[str, Any]) -> None:
+    """Render 1-click unit turnover initiation widget for an active support session."""
+    unit_id = str(tenant.get("unit_id") or "")
+    if not unit_id:
+        return
+    summary = get_unit_turnovers_summary_api(unit_id)
+    if summary and summary.get("total_turnovers", 0) > 0:
+        st.caption(
+            f"🛠️ Unit {unit_id} Turnovers: **{summary.get('active_turnovers', 0)} active** | "
+            f"Status: `{summary.get('latest_status', 'none')}` | "
+            f"Tasks: {summary.get('latest_tasks_completed', '0/0')} | "
+            f"QC: `{summary.get('latest_qc_status', 'none')}`"
+        )
+    with st.expander("🛠️ Quick Unit Turnover", expanded=False):
+        reason = st.selectbox(
+            "Turnover Reason",
+            ["lease_end", "unit_transfer", "eviction", "early_termination", "renovation"],
+            key=f"sel_sess_trn_reason_{session_id}",
+        )
+        notes = st.text_input(
+            "Make-Ready Notes",
+            placeholder="Move-out inspection / paint & clean",
+            key=f"txt_sess_trn_notes_{session_id}",
+        )
+        if st.button(
+            "Start Unit Turnover", key=f"btn_sess_trn_submit_{session_id}"
+        ) and session_submit_turnover_api(
+            session_id,
+            {"turnover_reason": reason, "notes": notes, "auto_populate_tasks": True},
+        ):
+            st.success(f"Unit turnover started for {unit_id}!")
+            st.rerun()
+
+
+def _render_turnovers_active_tab() -> None:
+    """Render active unit turnovers with quick QC and mark-occupied actions."""
+    data = list_turnovers_api()
+    items = (data or {}).get("turnovers", [])
+    st.caption(f"Showing **{len(items)}** unit turnovers.")
+    for item in items[:15]:
+        tid = str(item.get("id") or "")
+        status = str(item.get("status") or "scheduled")
+        overdue_tag = " 🚨 OVERDUE" if item.get("is_overdue") else ""
+        st.markdown(
+            f"**{tid}** · Unit `{item.get('unit_id')}` · `{status.upper()}`{overdue_tag}  \n"
+            f"Ready by: `{item.get('target_ready_date')}` | "
+            f"Tasks: `{item.get('tasks_completed', 0)}/{item.get('tasks_total', 0)}` | "
+            f"Est: `${item.get('estimated_cost', 0.0):,.2f}` / "
+            f"Act: `${item.get('actual_cost', 0.0):,.2f}`"
+        )
+        if status in ("scheduled", "vacated", "in_make_ready", "qc_inspection"):
+            if st.button("Pass QC (Rent-Ready)", key=f"btn_trn_qc_pass_{tid}") and (
+                record_turnover_qc_api(
+                    tid,
+                    {
+                        "qc_status": "passed",
+                        "qc_inspector": "Property Supervisor",
+                        "qc_notes": "Passed via sidebar board.",
+                    },
+                )
+            ):
+                st.success(f"Turnover {tid} passed QC and is now Rent-Ready!")
+                st.rerun()
+        elif status == "rent_ready" and st.button(
+            "Mark Occupied", key=f"btn_trn_occ_{tid}"
+        ) and mark_turnover_occupied_api(tid, {"notes": "Occupied via board."}):
+            st.success(f"Turnover {tid} marked occupied!")
+            st.rerun()
+
+
+def _render_turnovers_new_tab() -> None:
+    """Render form to initiate a new unit turnover with default make-ready checklist."""
+    unit_id = st.text_input("Unit ID", value="unit_101", key="txt_trn_new_unit")
+    reason = st.selectbox(
+        "Turnover Reason",
+        ["lease_end", "unit_transfer", "eviction", "early_termination", "renovation"],
+        key="sel_trn_new_reason",
+    )
+    auto_tasks = st.checkbox(
+        "Auto-populate standard 5-task make-ready checklist",
+        value=True,
+        key="chk_trn_new_auto_tasks",
+    )
+    notes = st.text_area("Notes", key="txt_trn_new_notes")
+    if st.button("Create Turnover", key="btn_trn_create"):
+        res = create_turnover_api(
+            {
+                "unit_id": unit_id.strip(),
+                "turnover_reason": reason,
+                "notes": notes,
+                "auto_populate_tasks": auto_tasks,
+            }
+        )
+        if res:
+            st.success(f"Created unit turnover {res.get('id')}!")
+            st.rerun()
+
+
+def _render_turnovers_kpis_tab() -> None:
+    """Render portfolio unit turnover turnaround and cost KPIs."""
+    metrics = get_turnover_metrics_api()
+    if metrics:
+        c1, c2 = st.columns(2)
+        c1.metric("Active Turnovers", metrics.get("active_turnovers", 0))
+        c2.metric("On-Time Rate", f"{metrics.get('on_time_readiness_rate_pct', 100.0)}%")
+        c3, c4 = st.columns(2)
+        c3.metric("Avg Turnaround", f"{metrics.get('avg_turnaround_days', 0.0)}d")
+        c4.metric("Overdue", metrics.get("overdue_count", 0))
+        st.caption(
+            f"Rent-Ready: {metrics.get('rent_ready_count', 0)} | "
+            f"Occupied: {metrics.get('occupied_count', 0)} | "
+            f"Est Cost: ${metrics.get('total_estimated_cost', 0.0):,.2f} | "
+            f"Actual Cost: ${metrics.get('total_actual_cost', 0.0):,.2f}"
+        )
+
+
+def _render_turnovers_board() -> None:
+    """Render sidebar expander for Unit Turnovers & Make-Ready Management."""
+    with st.expander("🛠️ Unit Turnovers & Make-Ready"):
+        tab1, tab2, tab3 = st.tabs(["Active Turnovers", "New Turnover", "Turnaround KPIs"])
+        with tab1:
+            _render_turnovers_active_tab()
+        with tab2:
+            _render_turnovers_new_tab()
+        with tab3:
+            _render_turnovers_kpis_tab()
