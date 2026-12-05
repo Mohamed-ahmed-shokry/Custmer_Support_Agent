@@ -599,3 +599,83 @@ def get_turnover(turnover_id: str) -> dict[str, Any] | None:
         return _serialize_turnover(row, tasks)
     finally:
         conn.close()
+
+
+def update_turnover(  # noqa: PLR0913
+    turnover_id: str,
+    *,
+    status: str | None = None,
+    target_ready_date: str | None = None,
+    projected_move_in_date: str | None = None,
+    incoming_tenant_id: str | None = None,
+    notes: str | None = None,
+) -> dict[str, Any] | None:
+    """Update metadata, schedule dates, or status of an existing turnover."""
+    init_turnovers_db()
+    if status is not None and status not in {s.value for s in TurnoverStatus}:
+        raise ValueError(f"Invalid turnover status: {status}")
+
+    conn = db_utils.get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM unit_turnovers WHERE id = ?", (turnover_id,))
+        existing = cursor.fetchone()
+        if not existing:
+            return None
+
+        if incoming_tenant_id:
+            cursor.execute("SELECT id FROM tenants WHERE id = ?", (incoming_tenant_id,))
+            if not cursor.fetchone():
+                raise ValueError(f"Incoming tenant not found: {incoming_tenant_id}")
+
+        updates: list[str] = []
+        params: list[Any] = []
+        if status is not None:
+            updates.append("status = ?")
+            params.append(status)
+            if status == TurnoverStatus.RENT_READY.value and not existing["actual_ready_date"]:
+                updates.append("actual_ready_date = ?")
+                params.append(_today_str())
+        if target_ready_date is not None:
+            updates.append("target_ready_date = ?")
+            params.append(target_ready_date)
+        if projected_move_in_date is not None:
+            updates.append("projected_move_in_date = ?")
+            params.append(projected_move_in_date)
+        if incoming_tenant_id is not None:
+            updates.append("incoming_tenant_id = ?")
+            params.append(incoming_tenant_id or None)
+        if notes is not None:
+            updates.append("notes = ?")
+            params.append(notes.strip())
+
+        if updates:
+            updates.append("updated_at = ?")
+            params.append(_now_iso())
+            params.append(turnover_id)
+            cursor.execute(
+                f"UPDATE unit_turnovers SET {', '.join(updates)} WHERE id = ?",
+                params,
+            )
+            conn.commit()
+
+        cursor.execute("SELECT * FROM unit_turnovers WHERE id = ?", (turnover_id,))
+        row = cursor.fetchone()
+        tasks = _fetch_tasks_for_turnover(cursor, turnover_id)
+        return _serialize_turnover(row, tasks)
+    finally:
+        conn.close()
+
+
+def delete_turnover(turnover_id: str) -> bool:
+    """Delete a unit turnover and cascade-remove its make-ready tasks."""
+    init_turnovers_db()
+    conn = db_utils.get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM unit_turnovers WHERE id = ?", (turnover_id,))
+        deleted = bool(cursor.rowcount and cursor.rowcount > 0)
+        conn.commit()
+        return deleted
+    finally:
+        conn.close()
