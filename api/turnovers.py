@@ -541,3 +541,61 @@ def create_turnover(  # noqa: PLR0913
             },
         )
     return result
+
+
+def list_turnovers(
+    unit_id: str | None = None,
+    status: str | None = None,
+    overdue_only: bool = False,
+) -> list[dict[str, Any]]:
+    """List unit turnovers with optional unit, status, and overdue filters."""
+    init_turnovers_db()
+    if status and status not in {s.value for s in TurnoverStatus}:
+        raise ValueError(f"Invalid turnover status: {status}")
+
+    clauses: list[str] = []
+    params: list[Any] = []
+    if unit_id:
+        clauses.append("unit_id = ?")
+        params.append(unit_id)
+    if status:
+        clauses.append("status = ?")
+        params.append(status)
+
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+
+    conn = db_utils.get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            f"SELECT * FROM unit_turnovers {where_sql} "
+            "ORDER BY target_ready_date ASC, created_at DESC",
+            params,
+        )
+        rows = cursor.fetchall()
+        results = [
+            _serialize_turnover(row, _fetch_tasks_for_turnover(cursor, str(row["id"])))
+            for row in rows
+        ]
+    finally:
+        conn.close()
+
+    if overdue_only:
+        results = [item for item in results if item["is_overdue"]]
+    return results
+
+
+def get_turnover(turnover_id: str) -> dict[str, Any] | None:
+    """Fetch a single unit turnover record with its make-ready tasks."""
+    init_turnovers_db()
+    conn = db_utils.get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM unit_turnovers WHERE id = ?", (turnover_id,))
+        row = cursor.fetchone()
+        if not row:
+            return None
+        tasks = _fetch_tasks_for_turnover(cursor, turnover_id)
+        return _serialize_turnover(row, tasks)
+    finally:
+        conn.close()
