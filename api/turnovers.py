@@ -858,3 +858,95 @@ def update_turnover_task(  # noqa: PLR0913
             },
         )
     return task
+
+
+def record_qc_inspection(
+    turnover_id: str,
+    qc_status: str,
+    *,
+    qc_inspector: str = "",
+    qc_notes: str = "",
+) -> dict[str, Any] | None:
+    """Record rent-ready QC inspection outcome and auto-promote passed turns to rent_ready."""
+    init_turnovers_db()
+    if qc_status not in {s.value for s in TurnoverQCStatus}:
+        raise ValueError(f"Invalid qc_status: {qc_status}")
+
+    now_iso = _now_iso()
+    today_str = _today_str()
+    promoted_ready = False
+
+    conn = db_utils.get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM unit_turnovers WHERE id = ?", (turnover_id,))
+        existing = cursor.fetchone()
+        if not existing:
+            return None
+
+        new_status = str(existing["status"])
+        actual_ready = existing["actual_ready_date"]
+        if qc_status == TurnoverQCStatus.PASSED.value:
+            if new_status in ACTIVE_TURNOVER_STATUSES:
+                new_status = TurnoverStatus.RENT_READY.value
+                actual_ready = actual_ready or today_str
+                promoted_ready = True
+        elif qc_status == TurnoverQCStatus.FAILED.value and new_status in (
+            TurnoverStatus.QC_INSPECTION.value,
+            TurnoverStatus.RENT_READY.value,
+        ):
+            new_status = TurnoverStatus.IN_MAKE_READY.value
+
+        cursor.execute(
+            """
+            UPDATE unit_turnovers
+            SET qc_status = ?, qc_inspector = ?, qc_notes = ?,
+                status = ?, actual_ready_date = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                qc_status,
+                qc_inspector.strip(),
+                qc_notes.strip(),
+                new_status,
+                actual_ready,
+                now_iso,
+                turnover_id,
+            ),
+        )
+        conn.commit()
+        cursor.execute("SELECT * FROM unit_turnovers WHERE id = ?", (turnover_id,))
+        row = cursor.fetchone()
+        tasks = _fetch_tasks_for_turnover(cursor, turnover_id)
+        result = _serialize_turnover(row, tasks)
+    finally:
+        conn.close()
+
+    if qc_status == TurnoverQCStatus.PASSED.value:
+        webhooks.dispatch_event(
+            "turnover.qc_passed",
+            {
+                "turnover_id": result["id"],
+                "unit_id": result["unit_id"],
+                "qc_inspector": result["qc_inspector"],
+            },
+        )
+        if promoted_ready:
+            webhooks.dispatch_event(
+                "turnover.rent_ready",
+                {
+                    "turnover_id": result["id"],
+                    "unit_id": result["unit_id"],
+                    "actual_ready_date": result["actual_ready_date"],
+                },
+            )
+    elif qc_status == TurnoverQCStatus.FAILED.value:
+        webhooks.dispatch_event(
+            "turnover.qc_failed",
+            {
+                "turnover_id": result["id"],
+                "unit_id": result["unit_id"],
+                "qc_notes": result["qc_notes"],
+            },
+        )
+    return result
