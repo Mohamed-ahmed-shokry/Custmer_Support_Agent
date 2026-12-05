@@ -1840,7 +1840,7 @@ Via the API and Streamlit UI, property managers and residents can:
 - [x] Task 8: Version bump to `0.46.0` and documentation updates in `docs/API.md` and `README.md`.
 - [x] Task 9: Final local and remote CI verification, Draft PR delivery, and final delivery report.
 
-## v0.60.0 — Unit Turnovers, Make-Ready Checklists & Vacancy Readiness Engine (IN PROGRESS)
+## v0.60.0 — Unit Turnovers, Make-Ready Checklists & Vacancy Readiness Engine (COMPLETED)
 
 ### Objective
 Deliver an end-to-end **Unit Turnovers, Make-Ready Checklists & Vacancy Readiness Engine** (`api/turnovers.py`) enabling property teams and support agents to manage vacant unit turn pipelines, itemized trade make-ready checklists, turnaround cost tracking, QC readiness inspections, overdue SLA alerts, portfolio turnaround KPIs, real-time webhooks, conversational RAG grounding, template macros, and a Streamlit operations board.
@@ -1865,7 +1865,7 @@ Deliver an end-to-end **Unit Turnovers, Make-Ready Checklists & Vacancy Readines
 - [x] **AC6: Streamlit UI Board & Session Widget (`app/sidebar.py`)** — 3-tab `🛠️ Unit Turnovers & Make-Ready` board and 1-click session widget rendered without errors.
 - [x] **AC7: Automated Tests (`tests/`)** — Full unit/integration coverage across engine, models, routes, RAG, client, and UI with total coverage >= 80%.
 - [x] **AC8: Version Bump & Documentation** — Version bumped to `0.60.0` in `pyproject.toml` and `api/settings.py`; `docs/API.md`, `README.md`, `ROADMAP.md`, and `docs/PROGRESS.md` updated.
-- [ ] **AC9: 100% Green Local CI Parity & Remote GitHub Actions** — `ruff`, `mypy`, secret scan, full `pytest` (>= 80% coverage), and remote GitHub Actions CI (`test` + `e2e`) pass 100% on `HEAD`.
+- [x] **AC9: 100% Green Local CI Parity & Remote GitHub Actions** — `ruff`, `mypy`, secret scan, full `pytest` (>= 80% coverage), and remote GitHub Actions CI (`test` + `e2e`) pass 100% on `HEAD`.
 
 ### Validation & CI Plan
 - `python -m ruff check api/ app/ tests/ scripts/`
@@ -1883,7 +1883,7 @@ Deliver an end-to-end **Unit Turnovers, Make-Ready Checklists & Vacancy Readines
 - [x] Task 6: Implement 10 Streamlit API client helpers in `app/api_utils.py` with tests.
 - [x] Task 7: Implement Streamlit 3-tab `🛠️ Unit Turnovers & Make-Ready` board and 1-click session widget in `app/sidebar.py` with UI tests.
 - [x] Task 8: Bump version to `0.60.0` and update `docs/API.md`, `README.md`, and `ROADMAP.md`.
-- [ ] Task 9: Run full local CI-parity checks, open Draft PR, verify 100% green remote CI on `HEAD`, and finalize `docs/PROGRESS.md`.
+- [x] Task 9: Run full local CI-parity checks, open Draft PR, verify 100% green remote CI on `HEAD`, and finalize `docs/PROGRESS.md`.
 
 ---
 
