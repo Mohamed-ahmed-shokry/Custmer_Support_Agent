@@ -5727,3 +5727,61 @@ class SessionSubmitTransferRequest(BaseModel):
     preferred_move_date: str | None = Field(default=None, max_length=30)
     waitlist_priority: str = Field(default="standard", max_length=40)
     notes: str = Field(default="", max_length=2000)
+
+
+# --- Unit Turnovers, Make-Ready Checklists & Vacancy Readiness (v0.60.0) ---
+
+
+class TurnoverCreateRequest(BaseModel):
+    unit_id: str = Field(..., min_length=1, max_length=80)
+    turnover_reason: str = Field(default="lease_end", max_length=40)
+    move_out_date: str | None = Field(default=None, max_length=30)
+    target_ready_date: str | None = Field(default=None, max_length=30)
+    projected_move_in_date: str | None = Field(default=None, max_length=30)
+    outgoing_tenant_id: str | None = Field(default=None, max_length=80)
+    incoming_tenant_id: str | None = Field(default=None, max_length=80)
+    notes: str = Field(default="", max_length=2000)
+    auto_populate_tasks: bool = True
+
+
+class TurnoverUpdateRequest(BaseModel):
+    status: str | None = Field(default=None, max_length=40)
+    target_ready_date: str | None = Field(default=None, max_length=30)
+    projected_move_in_date: str | None = Field(default=None, max_length=30)
+    incoming_tenant_id: str | None = Field(default=None, max_length=80)
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class TurnoverTaskCreateRequest(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+    trade: str = Field(default="cleaning", max_length=40)
+    assigned_vendor: str = Field(default="", max_length=120)
+    estimated_cost: float = Field(default=0.0, ge=0.0)
+    notes: str = Field(default="", max_length=1000)
+
+
+class TurnoverTaskUpdateRequest(BaseModel):
+    status: str | None = Field(default=None, max_length=40)
+    assigned_vendor: str | None = Field(default=None, max_length=120)
+    estimated_cost: float | None = Field(default=None, ge=0.0)
+    actual_cost: float | None = Field(default=None, ge=0.0)
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+class TurnoverQCRecordRequest(BaseModel):
+    qc_status: str = Field(..., min_length=1, max_length=40)
+    qc_inspector: str = Field(default="", max_length=120)
+    qc_notes: str = Field(default="", max_length=2000)
+
+
+class TurnoverMarkOccupiedRequest(BaseModel):
+    incoming_tenant_id: str | None = Field(default=None, max_length=80)
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class SessionSubmitTurnoverRequest(BaseModel):
+    turnover_reason: str = Field(default="lease_end", max_length=40)
+    move_out_date: str | None = Field(default=None, max_length=30)
+    target_ready_date: str | None = Field(default=None, max_length=30)
+    notes: str = Field(default="", max_length=2000)
+    auto_populate_tasks: bool = True
