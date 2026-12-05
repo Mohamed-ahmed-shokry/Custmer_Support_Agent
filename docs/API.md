@@ -1656,3 +1656,34 @@ Endpoints for managing internal resident unit transfer requests, priority waitli
   - `{transfer_waitlist_position}`: Current waitlist queue position (or `none`)
   - `{transfer_target_unit}`: Offered/target unit ID (or `none`)
   - `{transfer_inspection_status}`: Pre-transfer inspection status (`not_scheduled`, `scheduled`, `passed`, `failed`)
+
+---
+
+## Unit Turnovers, Make-Ready Checklists & Vacancy Readiness (v0.60.0)
+
+Endpoints for managing vacant unit turnover pipelines, itemized trade make-ready checklists, automatic cost rollups, QC readiness inspections, overdue SLA alerts, and portfolio turnaround KPIs.
+
+- `GET /turnovers/metrics`: Portfolio-wide turnaround KPIs (`total_turnovers`, `active_turnovers`, `rent_ready_count`, `occupied_count`, `overdue_count`, `avg_turnaround_days`, `on_time_readiness_rate_pct`, `total_estimated_cost`, `total_actual_cost`, `by_status`).
+- `POST /turnovers`: Create a unit turnover (auto-populates 5 standard make-ready tasks when `auto_populate_tasks=true`).
+- `GET /turnovers`: List unit turnovers with optional filters (`unit_id`, `status`, `overdue_only`).
+- `GET /turnovers/{turnover_id}`: Retrieve a single unit turnover with embedded make-ready tasks.
+- `PATCH /turnovers/{turnover_id}`: Update status, target ready date, projected move-in date, incoming tenant, or notes.
+- `DELETE /turnovers/{turnover_id}`: Delete a unit turnover and cascade-remove its tasks.
+- `POST /turnovers/{turnover_id}/tasks`: Add an itemized trade make-ready task and recompute cost rollups.
+- `PATCH /turnovers/{turnover_id}/tasks/{task_id}`: Update/complete a make-ready task, recompute costs, and auto-advance `scheduled`/`vacated` turns to `in_make_ready`.
+- `POST /turnovers/{turnover_id}/qc`: Record rent-ready QC inspection (`passed` auto-promotes active turns to `rent_ready` and stamps `actual_ready_date`; `failed` returns to `in_make_ready`).
+- `POST /turnovers/{turnover_id}/mark-occupied`: Mark a `rent_ready` turnover as `occupied` by an incoming resident.
+- `GET /units/{unit_id}/turnovers/summary`: Unit-scoped turnover readiness summary.
+- `POST /sessions/{session_id}/turnovers/submit`: 1-click unit turnover initiation directly from a resident-linked support session.
+
+### Webhook Events (v0.60.0)
+- `turnover.created`, `turnover.task_completed`, `turnover.qc_passed`, `turnover.qc_failed`, `turnover.rent_ready`, `turnover.overdue`.
+
+### Conversational RAG Grounding & Macros (v0.60.0)
+- RAG block: `[UNIT TURNOVER & MAKE-READY STATUS]`
+- Macros:
+  - `{turnover_active_count}`: Count of active turnovers for the unit
+  - `{turnover_latest_status}`: Status of the most recent unit turnover
+  - `{turnover_target_ready_date}`: Target rent-ready date (`YYYY-MM-DD` or `N/A`)
+  - `{turnover_tasks_completed}`: Completed/total make-ready tasks ratio (e.g., `2/5`)
+  - `{turnover_qc_status}`: Rent-ready QC inspection status (`pending`, `passed`, `failed`, or `none`)
