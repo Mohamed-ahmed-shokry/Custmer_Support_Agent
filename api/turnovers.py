@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import datetime
 import secrets
+import sqlite3
 from datetime import UTC
 from enum import StrEnum
+
+from api import db_utils
 
 
 class TurnoverReason(StrEnum):
@@ -93,3 +96,220 @@ def _today_str() -> str:
 
 def _date_offset_str(days: int) -> str:
     return (datetime.datetime.now(UTC).date() + datetime.timedelta(days=days)).isoformat()
+
+
+def init_turnovers_db(conn: sqlite3.Connection | None = None) -> None:
+    """Initialize SQLite tables, indexes, and deterministic seed data for unit turnovers."""
+    close_conn = False
+    if conn is None:
+        conn = db_utils.get_db_connection()
+        close_conn = True
+
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS unit_turnovers (
+                id TEXT PRIMARY KEY,
+                unit_id TEXT NOT NULL REFERENCES units(id) ON DELETE CASCADE,
+                outgoing_tenant_id TEXT REFERENCES tenants(id) ON DELETE SET NULL,
+                incoming_tenant_id TEXT REFERENCES tenants(id) ON DELETE SET NULL,
+                turnover_reason TEXT NOT NULL DEFAULT 'lease_end',
+                status TEXT NOT NULL DEFAULT 'scheduled',
+                move_out_date TEXT NOT NULL,
+                target_ready_date TEXT NOT NULL,
+                actual_ready_date TEXT,
+                projected_move_in_date TEXT,
+                estimated_cost REAL NOT NULL DEFAULT 0.0,
+                actual_cost REAL NOT NULL DEFAULT 0.0,
+                qc_status TEXT NOT NULL DEFAULT 'pending',
+                qc_inspector TEXT NOT NULL DEFAULT '',
+                qc_notes TEXT NOT NULL DEFAULT '',
+                notes TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS turnover_tasks (
+                id TEXT PRIMARY KEY,
+                turnover_id TEXT NOT NULL REFERENCES unit_turnovers(id) ON DELETE CASCADE,
+                trade TEXT NOT NULL DEFAULT 'cleaning',
+                title TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                assigned_vendor TEXT NOT NULL DEFAULT '',
+                estimated_cost REAL NOT NULL DEFAULT 0.0,
+                actual_cost REAL NOT NULL DEFAULT 0.0,
+                notes TEXT NOT NULL DEFAULT '',
+                completed_at TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        cursor.execute(
+            "CREATE INDEX IF NOT EXISTS idx_turnovers_unit_status "
+            "ON unit_turnovers(unit_id, status)"
+        )
+        cursor.execute(
+            "CREATE INDEX IF NOT EXISTS idx_turnover_tasks_turnover "
+            "ON turnover_tasks(turnover_id, status)"
+        )
+        _seed_turnovers_data(cursor)
+        conn.commit()
+    finally:
+        if close_conn:
+            conn.close()
+
+
+def _seed_turnovers_data(cursor: sqlite3.Cursor) -> None:
+    """Seed initial unit turnover and make-ready checklist records if empty."""
+    cursor.execute("SELECT COUNT(*) FROM unit_turnovers")
+    if cursor.fetchone()[0] >= MIN_SEEDED_TURNOVERS:
+        return
+
+    cursor.execute("SELECT id FROM units ORDER BY id ASC LIMIT 3")
+    unit_rows = [str(r[0]) for r in cursor.fetchall()]
+    if not unit_rows:
+        return
+
+    cursor.execute("SELECT id, unit_id FROM tenants ORDER BY id ASC LIMIT 2")
+    tenants = cursor.fetchall()
+    t1_id = str(tenants[0][0]) if tenants else None
+    u1_id = str(tenants[0][1]) if tenants else unit_rows[0]
+    u2_id = next((u for u in unit_rows if u != u1_id), unit_rows[0])
+
+    now_iso = _now_iso()
+    cursor.execute(
+        """
+        INSERT OR IGNORE INTO unit_turnovers (
+            id, unit_id, outgoing_tenant_id, incoming_tenant_id, turnover_reason,
+            status, move_out_date, target_ready_date, actual_ready_date,
+            projected_move_in_date, estimated_cost, actual_cost, qc_status,
+            qc_inspector, qc_notes, notes, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            "trn_seed_01",
+            u1_id,
+            t1_id,
+            None,
+            TurnoverReason.LEASE_END.value,
+            TurnoverStatus.IN_MAKE_READY.value,
+            _date_offset_str(-2),
+            _date_offset_str(5),
+            None,
+            _date_offset_str(9),
+            795.0,
+            250.0,
+            TurnoverQCStatus.PENDING.value,
+            "",
+            "",
+            "Standard 7-day make-ready turn after lease completion.",
+            now_iso,
+            now_iso,
+        ),
+    )
+    seed_tasks = [
+        (
+            "tsk_seed_01",
+            "trn_seed_01",
+            MakeReadyTrade.CLEANING.value,
+            "Deep clean kitchen, bath, windows, and floors",
+            TurnoverTaskStatus.COMPLETED.value,
+            "Sparkle Pro Cleaners",
+            250.0,
+            250.0,
+            "Completed on schedule.",
+            now_iso,
+        ),
+        (
+            "tsk_seed_02",
+            "trn_seed_01",
+            MakeReadyTrade.PAINTING.value,
+            "Patch drywall and repaint interior walls",
+            TurnoverTaskStatus.IN_PROGRESS.value,
+            "Premier Coatings LLC",
+            450.0,
+            0.0,
+            "Primer coat applied.",
+            None,
+        ),
+        (
+            "tsk_seed_03",
+            "trn_seed_01",
+            MakeReadyTrade.LOCKS_REKEY.value,
+            "Rekey entry locks and verify smart access codes",
+            TurnoverTaskStatus.PENDING.value,
+            "Metro Locksmiths",
+            95.0,
+            0.0,
+            "",
+            None,
+        ),
+    ]
+    for task in seed_tasks:
+        cursor.execute(
+            """
+            INSERT OR IGNORE INTO turnover_tasks (
+                id, turnover_id, trade, title, status, assigned_vendor,
+                estimated_cost, actual_cost, notes, completed_at, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (*task, now_iso, now_iso),
+        )
+
+    cursor.execute(
+        """
+        INSERT OR IGNORE INTO unit_turnovers (
+            id, unit_id, outgoing_tenant_id, incoming_tenant_id, turnover_reason,
+            status, move_out_date, target_ready_date, actual_ready_date,
+            projected_move_in_date, estimated_cost, actual_cost, qc_status,
+            qc_inspector, qc_notes, notes, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            "trn_seed_02",
+            u2_id,
+            None,
+            None,
+            TurnoverReason.UNIT_TRANSFER.value,
+            TurnoverStatus.RENT_READY.value,
+            _date_offset_str(-8),
+            _date_offset_str(-1),
+            _date_offset_str(-2),
+            _date_offset_str(4),
+            345.0,
+            340.0,
+            TurnoverQCStatus.PASSED.value,
+            "Alex Rivera",
+            "All fixtures, paint, and detectors passed rent-ready QC.",
+            "Completed 1 day ahead of target readiness SLA.",
+            now_iso,
+            now_iso,
+        ),
+    )
+    cursor.execute(
+        """
+        INSERT OR IGNORE INTO turnover_tasks (
+            id, turnover_id, trade, title, status, assigned_vendor,
+            estimated_cost, actual_cost, notes, completed_at, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            "tsk_seed_04",
+            "trn_seed_02",
+            MakeReadyTrade.CLEANING.value,
+            "Full unit sanitization and carpet steam",
+            TurnoverTaskStatus.COMPLETED.value,
+            "Sparkle Pro Cleaners",
+            345.0,
+            340.0,
+            "Passed supervisor inspection.",
+            now_iso,
+            now_iso,
+            now_iso,
+        ),
+    )
