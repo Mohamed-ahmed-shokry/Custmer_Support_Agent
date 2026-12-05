@@ -8536,7 +8536,7 @@ def _render_session_turnover_widget(session_id: str, tenant: dict[str, Any]) -> 
             f"Tasks: {summary.get('latest_tasks_completed', '0/0')} | "
             f"QC: `{summary.get('latest_qc_status', 'none')}`"
         )
-    with st.expander("🛠️ Quick Unit Turnover", expanded=False):
+    with st.expander("🛠️ Quick Unit Turnover"):
         reason = st.selectbox(
             "Turnover Reason",
             ["lease_end", "unit_transfer", "eviction", "early_termination", "renovation"],
