@@ -950,3 +950,57 @@ def record_qc_inspection(
             },
         )
     return result
+
+
+def mark_turnover_occupied(
+    turnover_id: str,
+    *,
+    incoming_tenant_id: str | None = None,
+    notes: str | None = None,
+) -> dict[str, Any] | None:
+    """Mark a rent-ready unit turnover as occupied by an incoming resident."""
+    init_turnovers_db()
+    now_iso = _now_iso()
+
+    conn = db_utils.get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM unit_turnovers WHERE id = ?", (turnover_id,))
+        existing = cursor.fetchone()
+        if not existing:
+            return None
+
+        if existing["status"] not in (
+            TurnoverStatus.RENT_READY.value,
+            TurnoverStatus.OCCUPIED.value,
+        ):
+            raise ValueError(
+                f"Cannot mark turnover occupied from status '{existing['status']}'; "
+                "must be 'rent_ready' first"
+            )
+
+        if incoming_tenant_id:
+            cursor.execute("SELECT id FROM tenants WHERE id = ?", (incoming_tenant_id,))
+            if not cursor.fetchone():
+                raise ValueError(f"Incoming tenant not found: {incoming_tenant_id}")
+
+        next_tenant = (
+            incoming_tenant_id if incoming_tenant_id is not None else existing["incoming_tenant_id"]
+        )
+        next_notes = notes.strip() if notes is not None else existing["notes"]
+
+        cursor.execute(
+            """
+            UPDATE unit_turnovers
+            SET status = ?, incoming_tenant_id = ?, notes = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (TurnoverStatus.OCCUPIED.value, next_tenant, next_notes, now_iso, turnover_id),
+        )
+        conn.commit()
+        cursor.execute("SELECT * FROM unit_turnovers WHERE id = ?", (turnover_id,))
+        row = cursor.fetchone()
+        tasks = _fetch_tasks_for_turnover(cursor, turnover_id)
+        return _serialize_turnover(row, tasks)
+    finally:
+        conn.close()
