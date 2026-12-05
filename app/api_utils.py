@@ -7696,3 +7696,102 @@ def session_submit_transfer_api(
         "submitting transfer request from session",
         json=payload,
     )
+
+
+# --- Unit Turnovers, Make-Ready Checklists & Vacancy Readiness (v0.60.0) ---
+
+
+def _turnover_call(  # noqa: PLR0913, PLR0917
+    method: str,
+    path: str,
+    expected_status: int,
+    failure_message: str,
+    error_context: str,
+    **kwargs: Any,
+) -> dict[str, Any] | None:
+    """Helper to execute unit turnover and make-ready API calls."""
+    try:
+        response = getattr(requests, method)(
+            f"{API_BASE_URL}{path}",
+            headers=_request_headers(),
+            timeout=10,
+            **kwargs,
+        )
+        if response.status_code == expected_status:
+            return cast(dict[str, Any], response.json())
+        show_api_error(failure_message, response)
+        return None
+    except Exception as e:
+        st.error(f"An error occurred while {error_context}: {str(e)}")
+        return None
+
+
+def get_turnover_metrics_api() -> dict[str, Any] | None:
+    """Fetch portfolio unit turnover and make-ready turnaround KPIs."""
+    return _turnover_call(
+        "get",
+        "/turnovers/metrics",
+        HTTP_OK,
+        "Failed to fetch unit turnover metrics",
+        "fetching unit turnover metrics",
+    )
+
+
+def list_turnovers_api(
+    unit_id: str | None = None,
+    status: str | None = None,
+    overdue_only: bool = False,
+) -> dict[str, Any] | None:
+    """List unit turnovers with optional unit, status, and overdue filters."""
+    params: dict[str, Any] = {}
+    if unit_id:
+        params["unit_id"] = unit_id
+    if status:
+        params["status"] = status
+    if overdue_only:
+        params["overdue_only"] = "true"
+    return _turnover_call(
+        "get",
+        "/turnovers",
+        HTTP_OK,
+        "Failed to list unit turnovers",
+        "listing unit turnovers",
+        params=params,
+    )
+
+
+def create_turnover_api(payload: dict[str, Any]) -> dict[str, Any] | None:
+    """Create a new unit turnover with optional default make-ready tasks."""
+    return _turnover_call(
+        "post",
+        "/turnovers",
+        HTTP_CREATED,
+        "Failed to create unit turnover",
+        "creating unit turnover",
+        json=payload,
+    )
+
+
+def update_turnover_api(
+    turnover_id: str, payload: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Update status, dates, or notes on a unit turnover."""
+    return _turnover_call(
+        "patch",
+        f"/turnovers/{turnover_id}",
+        HTTP_OK,
+        f"Failed to update turnover '{turnover_id}'",
+        "updating unit turnover",
+        json=payload,
+    )
+
+
+def delete_turnover_api(turnover_id: str) -> dict[str, Any] | None:
+    """Delete a unit turnover and its make-ready checklist tasks."""
+    return _turnover_call(
+        "delete",
+        f"/turnovers/{turnover_id}",
+        HTTP_OK,
+        f"Failed to delete turnover '{turnover_id}'",
+        "deleting unit turnover",
+    )
