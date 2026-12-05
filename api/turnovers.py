@@ -67,7 +67,11 @@ DEFAULT_MAKE_READY_TASKS: list[tuple[str, str, float]] = [
     (MakeReadyTrade.PAINTING.value, "Patch drywall and repaint interior walls", 450.0),
     (MakeReadyTrade.LOCKS_REKEY.value, "Rekey entry locks and verify smart access codes", 95.0),
     (MakeReadyTrade.SAFETY_DETECTORS.value, "Test smoke/CO detectors and replace batteries", 45.0),
-    (MakeReadyTrade.FINAL_WALKTHROUGH.value, "Supervisor rent-ready walkthrough and photo sign-off", 0.0),
+    (
+        MakeReadyTrade.FINAL_WALKTHROUGH.value,
+        "Supervisor rent-ready walkthrough and photo sign-off",
+        0.0,
+    ),
 ]
 
 
