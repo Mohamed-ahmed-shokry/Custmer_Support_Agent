@@ -9,7 +9,7 @@ from datetime import UTC
 from enum import StrEnum
 from typing import Any
 
-from api import db_utils
+from api import db_utils, webhooks
 
 
 class TurnoverReason(StrEnum):
@@ -407,3 +407,137 @@ def _recompute_turnover_costs(cursor: sqlite3.Cursor, turnover_id: str) -> None:
         """,
         (round(float(est_sum), 2), round(float(act_sum), 2), _now_iso(), turnover_id),
     )
+
+
+def create_turnover(  # noqa: PLR0913
+    unit_id: str,
+    *,
+    turnover_reason: str = TurnoverReason.LEASE_END.value,
+    move_out_date: str | None = None,
+    target_ready_date: str | None = None,
+    projected_move_in_date: str | None = None,
+    outgoing_tenant_id: str | None = None,
+    incoming_tenant_id: str | None = None,
+    notes: str = "",
+    auto_populate_tasks: bool = True,
+) -> dict[str, Any]:
+    """Create a unit turnover record and optionally seed default make-ready tasks."""
+    init_turnovers_db()
+
+    if turnover_reason not in {r.value for r in TurnoverReason}:
+        raise ValueError(f"Invalid turnover_reason: {turnover_reason}")
+
+    move_out = move_out_date or _today_str()
+    if target_ready_date:
+        target_ready = target_ready_date
+    else:
+        try:
+            base = datetime.date.fromisoformat(move_out[:10])
+        except ValueError:
+            base = datetime.datetime.now(UTC).date()
+        target_ready = (base + datetime.timedelta(days=DEFAULT_TURNAROUND_DAYS)).isoformat()
+
+    now_iso = _now_iso()
+    turnover_id = _generate_turnover_id()
+
+    conn = db_utils.get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id FROM units WHERE id = ?", (unit_id,))
+        if not cursor.fetchone():
+            raise ValueError(f"Unit not found: {unit_id}")
+
+        for label, tid in (
+            ("Outgoing tenant", outgoing_tenant_id),
+            ("Incoming tenant", incoming_tenant_id),
+        ):
+            if tid:
+                cursor.execute("SELECT id FROM tenants WHERE id = ?", (tid,))
+                if not cursor.fetchone():
+                    raise ValueError(f"{label} not found: {tid}")
+
+        cursor.execute(
+            """
+            INSERT INTO unit_turnovers (
+                id, unit_id, outgoing_tenant_id, incoming_tenant_id, turnover_reason,
+                status, move_out_date, target_ready_date, actual_ready_date,
+                projected_move_in_date, estimated_cost, actual_cost, qc_status,
+                qc_inspector, qc_notes, notes, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                turnover_id,
+                unit_id,
+                outgoing_tenant_id,
+                incoming_tenant_id,
+                turnover_reason,
+                TurnoverStatus.SCHEDULED.value,
+                move_out,
+                target_ready,
+                None,
+                projected_move_in_date,
+                0.0,
+                0.0,
+                TurnoverQCStatus.PENDING.value,
+                "",
+                "",
+                notes.strip(),
+                now_iso,
+                now_iso,
+            ),
+        )
+
+        if auto_populate_tasks:
+            for trade, title, est in DEFAULT_MAKE_READY_TASKS:
+                cursor.execute(
+                    """
+                    INSERT INTO turnover_tasks (
+                        id, turnover_id, trade, title, status, assigned_vendor,
+                        estimated_cost, actual_cost, notes, completed_at,
+                        created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        _generate_task_id(),
+                        turnover_id,
+                        trade,
+                        title,
+                        TurnoverTaskStatus.PENDING.value,
+                        "",
+                        est,
+                        0.0,
+                        "",
+                        None,
+                        now_iso,
+                        now_iso,
+                    ),
+                )
+            _recompute_turnover_costs(cursor, turnover_id)
+
+        conn.commit()
+        cursor.execute("SELECT * FROM unit_turnovers WHERE id = ?", (turnover_id,))
+        row = cursor.fetchone()
+        tasks = _fetch_tasks_for_turnover(cursor, turnover_id)
+        result = _serialize_turnover(row, tasks)
+    finally:
+        conn.close()
+
+    webhooks.dispatch_event(
+        "turnover.created",
+        {
+            "turnover_id": result["id"],
+            "unit_id": result["unit_id"],
+            "status": result["status"],
+            "target_ready_date": result["target_ready_date"],
+        },
+    )
+    if result["is_overdue"]:
+        webhooks.dispatch_event(
+            "turnover.overdue",
+            {
+                "turnover_id": result["id"],
+                "unit_id": result["unit_id"],
+                "target_ready_date": result["target_ready_date"],
+            },
+        )
+    return result
