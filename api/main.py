@@ -472,6 +472,7 @@ from api.pydantic_models import (
     SessionSubmitInsuranceRequest,
     SessionSubmitSubletRequest,
     SessionSubmitTransferRequest,
+    SessionSubmitTurnoverRequest,
     SessionSubmitViolationAppealRequest,
     SessionSummaryRequest,
     SessionSummaryResponse,
@@ -527,7 +528,12 @@ from api.pydantic_models import (
     TurnoverCreateRequest,
     TurnoverItem,
     TurnoverListResponse,
+    TurnoverMarkOccupiedRequest,
     TurnoverMetricsResponse,
+    TurnoverQCRecordRequest,
+    TurnoverTaskCreateRequest,
+    TurnoverTaskItem,
+    TurnoverTaskUpdateRequest,
     TurnoverUpdateRequest,
     UnauthorizedRentalFineRequest,
     UnauthorizedRentalItem,
@@ -544,6 +550,7 @@ from api.pydantic_models import (
     UnitOwnerApprovalsSummaryResponse,
     UnitResponse,
     UnitSubletSummaryResponse,
+    UnitTurnoverSummaryResponse,
     UnitUpdateRequest,
     UnitUtilitiesSummaryResponse,
     UpdateSessionRequest,
@@ -10559,3 +10566,119 @@ def delete_turnover_route(turnover_id: str):
     if not turnovers.delete_turnover(turnover_id):
         raise HTTPException(status_code=404, detail=f"Turnover not found: {turnover_id}")
     return {"message": f"Turnover {turnover_id} deleted successfully", "id": turnover_id}
+
+
+@app.post("/turnovers/{turnover_id}/tasks", response_model=TurnoverTaskItem, status_code=201)
+def add_turnover_task_route(turnover_id: str, request: TurnoverTaskCreateRequest):
+    """Add a make-ready checklist task to a unit turnover."""
+    try:
+        task = turnovers.add_turnover_task(
+            turnover_id,
+            request.title,
+            trade=request.trade,
+            assigned_vendor=request.assigned_vendor,
+            estimated_cost=request.estimated_cost,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not task:
+        raise HTTPException(status_code=404, detail=f"Turnover not found: {turnover_id}")
+    return TurnoverTaskItem(**task)
+
+
+@app.patch("/turnovers/{turnover_id}/tasks/{task_id}", response_model=TurnoverTaskItem)
+def update_turnover_task_route(
+    turnover_id: str,
+    task_id: str,
+    request: TurnoverTaskUpdateRequest,
+):
+    """Update a make-ready task status, vendor, costs, or notes."""
+    try:
+        task = turnovers.update_turnover_task(
+            turnover_id,
+            task_id,
+            status=request.status,
+            assigned_vendor=request.assigned_vendor,
+            estimated_cost=request.estimated_cost,
+            actual_cost=request.actual_cost,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not task:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Turnover task not found: {task_id} for {turnover_id}",
+        )
+    return TurnoverTaskItem(**task)
+
+
+@app.post("/turnovers/{turnover_id}/qc", response_model=TurnoverItem)
+def record_turnover_qc_route(turnover_id: str, request: TurnoverQCRecordRequest):
+    """Record rent-ready QC inspection outcome on a unit turnover."""
+    try:
+        updated = turnovers.record_qc_inspection(
+            turnover_id,
+            request.qc_status,
+            qc_inspector=request.qc_inspector,
+            qc_notes=request.qc_notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Turnover not found: {turnover_id}")
+    return TurnoverItem(**updated)
+
+
+@app.post("/turnovers/{turnover_id}/mark-occupied", response_model=TurnoverItem)
+def mark_turnover_occupied_route(turnover_id: str, request: TurnoverMarkOccupiedRequest):
+    """Mark a rent-ready turnover as occupied by an incoming resident."""
+    try:
+        updated = turnovers.mark_turnover_occupied(
+            turnover_id,
+            incoming_tenant_id=request.incoming_tenant_id,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        status_code = 404 if "not found" in str(exc).lower() else 400
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Turnover not found: {turnover_id}")
+    return TurnoverItem(**updated)
+
+
+@app.get("/units/{unit_id}/turnovers/summary", response_model=UnitTurnoverSummaryResponse)
+def get_unit_turnovers_summary_route(unit_id: str):
+    """Retrieve unit-scoped turnover readiness summary."""
+    return UnitTurnoverSummaryResponse(**turnovers.get_unit_turnover_summary(unit_id))
+
+
+@app.post(
+    "/sessions/{session_id}/turnovers/submit",
+    response_model=TurnoverItem,
+    status_code=201,
+)
+def session_submit_turnover_route(session_id: str, request: SessionSubmitTurnoverRequest):
+    """1-click unit turnover initiation directly from an active support session."""
+    context = db_utils.get_session_tenant_context(session_id)
+    if not context or not context.get("tenant") or not context["tenant"].get("unit_id"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Session '{session_id}' is not linked to a resident with an assigned unit.",
+        )
+    tenant = context["tenant"]
+    try:
+        created = turnovers.create_turnover(
+            str(tenant["unit_id"]),
+            turnover_reason=request.turnover_reason,
+            move_out_date=request.move_out_date,
+            target_ready_date=request.target_ready_date,
+            outgoing_tenant_id=str(tenant["id"]),
+            notes=request.notes,
+            auto_populate_tasks=request.auto_populate_tasks,
+        )
+    except ValueError as exc:
+        status_code = 404 if "not found" in str(exc).lower() else 400
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return TurnoverItem(**created)
