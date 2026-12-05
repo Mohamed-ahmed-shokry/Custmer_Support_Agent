@@ -5911,3 +5911,162 @@ def test_session_accommodation_widget_ui(monkeypatch):
     tenant = {"id": "tenant_1", "first_name": "Sarah", "unit_id": "unit_101"}
     sidebar._render_session_accommodation_widget("sess_acc_ui", tenant)
     assert fake_st.errors == []
+
+
+def test_transfers_board_ui(monkeypatch):
+    """Verify rendering of Unit Transfers & Waitlist sidebar board."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(sidebar, "st", fake_st)
+
+    monkeypatch.setattr(
+        sidebar,
+        "list_transfer_requests_api",
+        lambda **kw: [
+            {
+                "id": "xfr_1",
+                "current_unit_id": "unit_101",
+                "target_unit_id": None,
+                "status": "waitlisted",
+                "transfer_reason": "upgrade",
+                "waitlist_position": 1,
+                "pre_transfer_inspection_status": "not_scheduled",
+            },
+            {
+                "id": "xfr_2",
+                "current_unit_id": "unit_102",
+                "target_unit_id": "unit_101",
+                "status": "unit_offered",
+                "transfer_reason": "accessibility",
+                "waitlist_position": None,
+                "pre_transfer_inspection_status": "not_scheduled",
+            },
+            {
+                "id": "xfr_3",
+                "current_unit_id": "unit_101",
+                "target_unit_id": "unit_102",
+                "status": "approved",
+                "transfer_reason": "upgrade",
+                "waitlist_position": None,
+                "pre_transfer_inspection_status": "passed",
+            },
+        ],
+    )
+    monkeypatch.setattr(
+        sidebar,
+        "get_transfer_metrics_api",
+        lambda: {
+            "total_requests": 3,
+            "active_requests": 3,
+            "waitlisted_requests": 1,
+            "offered_requests": 1,
+            "approved_requests": 1,
+            "completed_requests": 0,
+            "conversion_rate_pct": 100.0,
+            "avg_rent_delta": 450.0,
+            "total_transfer_fees_collected": 350.0,
+        },
+    )
+
+    sidebar._render_transfers_board()
+    assert fake_st.errors == []
+
+
+def test_session_transfer_widget_ui(monkeypatch):
+    """Verify rendering of 1-click resident session unit transfer quick request widget."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(sidebar, "st", fake_st)
+
+    monkeypatch.setattr(
+        sidebar,
+        "get_tenant_transfers_summary_api",
+        lambda tid: {
+            "tenant_id": tid,
+            "total_requests": 1,
+            "active_requests": 1,
+            "waitlisted_requests": 1,
+            "completed_requests": 0,
+        },
+    )
+
+    tenant = {"id": "tenant_1", "first_name": "Sarah", "unit_id": "unit_101"}
+    sidebar._render_session_transfer_widget("sess_xfr_ui", tenant)
+    assert fake_st.errors == []
+
+
+def test_turnovers_board_ui(monkeypatch):
+    """Verify rendering of 3-tab Unit Turnovers & Make-Ready sidebar board."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(sidebar, "st", fake_st)
+
+    monkeypatch.setattr(
+        sidebar,
+        "list_turnovers_api",
+        lambda: {
+            "turnovers": [
+                {
+                    "id": "trn_1",
+                    "unit_id": "unit_101",
+                    "status": "in_make_ready",
+                    "target_ready_date": "2026-12-12",
+                    "tasks_completed": 2,
+                    "tasks_total": 5,
+                    "estimated_cost": 840.0,
+                    "actual_cost": 250.0,
+                    "is_overdue": False,
+                },
+                {
+                    "id": "trn_2",
+                    "unit_id": "unit_102",
+                    "status": "rent_ready",
+                    "target_ready_date": "2026-12-01",
+                    "tasks_completed": 5,
+                    "tasks_total": 5,
+                    "estimated_cost": 345.0,
+                    "actual_cost": 340.0,
+                    "is_overdue": False,
+                },
+            ],
+            "total": 2,
+        },
+    )
+    monkeypatch.setattr(
+        sidebar,
+        "get_turnover_metrics_api",
+        lambda: {
+            "total_turnovers": 2,
+            "active_turnovers": 1,
+            "rent_ready_count": 1,
+            "occupied_count": 0,
+            "overdue_count": 0,
+            "avg_turnaround_days": 5.0,
+            "on_time_readiness_rate_pct": 100.0,
+            "total_estimated_cost": 1185.0,
+            "total_actual_cost": 590.0,
+        },
+    )
+
+    sidebar._render_turnovers_board()
+    assert fake_st.errors == []
+
+
+def test_session_turnover_widget_ui(monkeypatch):
+    """Verify rendering of 1-click resident session unit turnover widget."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(sidebar, "st", fake_st)
+
+    monkeypatch.setattr(
+        sidebar,
+        "get_unit_turnovers_summary_api",
+        lambda uid: {
+            "unit_id": uid,
+            "total_turnovers": 1,
+            "active_turnovers": 1,
+            "latest_status": "in_make_ready",
+            "latest_tasks_completed": "2/5",
+            "latest_qc_status": "pending",
+        },
+    )
+
+    tenant = {"id": "tenant_1", "first_name": "Sarah", "unit_id": "unit_101"}
+    sidebar._render_session_turnover_widget("sess_trn_ui", tenant)
+    assert fake_st.errors == []

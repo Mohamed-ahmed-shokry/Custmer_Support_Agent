@@ -26,6 +26,8 @@ from api import (
     preventative_maintenance,
     security_deposits,
     sublets,
+    turnovers,
+    unit_transfers,
     utilities,
     vendors,
 )
@@ -1591,6 +1593,16 @@ def build_tenant_rag_context(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917
     elif resolved_unit_id:
         accommodation_summary = accommodations.get_unit_accommodations_summary(resolved_unit_id)
 
+    transfer_summary: dict[str, Any] | None = None
+    if resolved_tenant_id:
+        transfer_summary = unit_transfers.get_tenant_transfers_summary(resolved_tenant_id)
+    elif resolved_unit_id:
+        transfer_summary = unit_transfers.get_unit_transfers_summary(resolved_unit_id)
+
+    turnover_summary: dict[str, Any] | None = None
+    if resolved_unit_id:
+        turnover_summary = turnovers.get_unit_turnover_summary(resolved_unit_id)
+
     if (
         not tenant
         and not unit
@@ -1740,6 +1752,18 @@ def build_tenant_rag_context(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917
         if lines:
             lines.append("")
         lines.extend(accommodation_lines)
+
+    transfer_lines = _format_transfer_lines(transfer_summary)
+    if transfer_lines:
+        if lines:
+            lines.append("")
+        lines.extend(transfer_lines)
+
+    turnover_lines = _format_turnover_lines(turnover_summary)
+    if turnover_lines:
+        if lines:
+            lines.append("")
+        lines.extend(turnover_lines)
 
     return "\n".join(lines)
 
@@ -2085,6 +2109,95 @@ def _extract_accommodation_vars(
     return vars_dict
 
 
+def _format_transfer_lines(transfer_summary: dict[str, Any] | None) -> list[str]:
+    """Format resident unit transfer and waitlist state for prompt grounding."""
+    if not transfer_summary or not transfer_summary.get("total_requests"):
+        return []
+    lines = ["[RESIDENT UNIT TRANSFERS & INTERNAL WAITLIST]"]
+    lines.append(
+        f"Active Transfers: {transfer_summary.get('active_requests', 0)} "
+        f"| Waitlisted: {transfer_summary.get('waitlisted_requests', 0)} "
+        f"| Completed: {transfer_summary.get('completed_requests', 0)}"
+    )
+    latest = transfer_summary.get("latest_request")
+    if latest:
+        wl = latest.get("waitlist_position")
+        wl_str = f"#{wl}" if wl is not None else "N/A"
+        target = latest.get("target_unit_id") or "TBD"
+        lines.append(
+            f"Latest Transfer ({latest.get('id')}): {latest.get('transfer_reason')} "
+            f"| Status: {str(latest.get('status', 'none')).upper()} "
+            f"| Target Unit: {target} | Waitlist: {wl_str} "
+            f"| Inspection: {latest.get('pre_transfer_inspection_status', 'not_scheduled')}"
+        )
+    lines.append("[END RESIDENT UNIT TRANSFERS & INTERNAL WAITLIST]")
+    return lines
+
+
+def _format_turnover_lines(turnover_summary: dict[str, Any] | None) -> list[str]:
+    """Format unit turnover and make-ready status for conversational RAG grounding."""
+    if not turnover_summary or not turnover_summary.get("total_turnovers"):
+        return []
+    lines = ["[UNIT TURNOVER & MAKE-READY STATUS]"]
+    lines.append(
+        f"Active Turnovers: {turnover_summary.get('active_turnovers', 0)} "
+        f"| Overdue: {turnover_summary.get('overdue_turnovers', 0)} "
+        f"| Status: {str(turnover_summary.get('latest_status', 'none')).upper()} "
+        f"| Target Ready: {turnover_summary.get('latest_target_ready_date', 'N/A')} "
+        f"| Tasks: {turnover_summary.get('latest_tasks_completed', '0/0')} "
+        f"| QC: {turnover_summary.get('latest_qc_status', 'none')}"
+    )
+    lines.append("[END UNIT TURNOVER & MAKE-READY STATUS]")
+    return lines
+
+
+def _extract_turnover_vars(turnover_summary: dict[str, Any] | None) -> dict[str, str]:
+    """Extract unit turnover and make-ready template macro variables."""
+    vars_dict: dict[str, str] = {
+        "turnover_active_count": "0",
+        "turnover_latest_status": "none",
+        "turnover_target_ready_date": "N/A",
+        "turnover_tasks_completed": "0/0",
+        "turnover_qc_status": "none",
+    }
+    if not turnover_summary:
+        return vars_dict
+    vars_dict["turnover_active_count"] = str(turnover_summary.get("active_turnovers", 0))
+    vars_dict["turnover_latest_status"] = str(turnover_summary.get("latest_status") or "none")
+    vars_dict["turnover_target_ready_date"] = str(
+        turnover_summary.get("latest_target_ready_date") or "N/A"
+    )
+    vars_dict["turnover_tasks_completed"] = str(
+        turnover_summary.get("latest_tasks_completed") or "0/0"
+    )
+    vars_dict["turnover_qc_status"] = str(turnover_summary.get("latest_qc_status") or "none")
+    return vars_dict
+
+
+def _extract_transfer_vars(transfer_summary: dict[str, Any] | None) -> dict[str, str]:
+    """Extract resident unit transfer and waitlist macro variables."""
+    vars_dict: dict[str, str] = {
+        "transfer_active_count": "0",
+        "transfer_latest_status": "none",
+        "transfer_waitlist_position": "none",
+        "transfer_target_unit": "none",
+        "transfer_inspection_status": "not_scheduled",
+    }
+    if not transfer_summary:
+        return vars_dict
+    vars_dict["transfer_active_count"] = str(transfer_summary.get("active_requests", 0))
+    latest = transfer_summary.get("latest_request")
+    if latest:
+        vars_dict["transfer_latest_status"] = str(latest.get("status") or "none")
+        wl = latest.get("waitlist_position")
+        vars_dict["transfer_waitlist_position"] = str(wl) if wl is not None else "none"
+        vars_dict["transfer_target_unit"] = str(latest.get("target_unit_id") or "none")
+        vars_dict["transfer_inspection_status"] = str(
+            latest.get("pre_transfer_inspection_status") or "not_scheduled"
+        )
+    return vars_dict
+
+
 def _extract_inspection_vars(inspection: dict[str, Any] | None) -> dict[str, str]:
     """Extract string variables from active or latest resident inspection record."""
     if not inspection:
@@ -2397,5 +2510,17 @@ def extract_tenant_macro_variables(  # noqa: PLR0912, PLR0915
             resolved_unit_id
         )
     variables.update(_extract_accommodation_vars(t_accommodation_summary))
+
+    t_transfer_summary: dict[str, Any] | None = None
+    if resolved_tenant_id:
+        t_transfer_summary = unit_transfers.get_tenant_transfers_summary(resolved_tenant_id)
+    elif resolved_unit_id:
+        t_transfer_summary = unit_transfers.get_unit_transfers_summary(resolved_unit_id)
+    variables.update(_extract_transfer_vars(t_transfer_summary))
+
+    t_turnover_summary: dict[str, Any] | None = None
+    if resolved_unit_id:
+        t_turnover_summary = turnovers.get_unit_turnover_summary(resolved_unit_id)
+    variables.update(_extract_turnover_vars(t_turnover_summary))
 
     return variables
