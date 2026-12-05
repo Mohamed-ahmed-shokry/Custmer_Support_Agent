@@ -19,9 +19,9 @@ Deliver an end-to-end Unit Turnovers, Make-Ready Checklists & Vacancy Readiness 
   - 3-tab `🛠️ Unit Turnovers & Make-Ready` sidebar expander and 1-click session quick-turnover widget.
 - [x] **AC7: Automated Unit & Integration Tests (`tests/`)**
   - Full test coverage across engine, models, routes, RAG context, API client, and UI with >= 80% total coverage.
-- [ ] **AC8: Version Bump & Documentation Updates**
+- [x] **AC8: Version Bump & Documentation Updates**
   - Version bumped to `0.60.0` in `pyproject.toml` and `api/settings.py`; docs updated in `docs/API.md`, `README.md`, `ROADMAP.md`, and `docs/PROGRESS.md`.
-- [ ] **AC9: 100% Green CI Parity & Remote Actions Pass**
+- [x] **AC9: 100% Green CI Parity & Remote Actions Pass**
   - Ruff, mypy, secret scan, pytest coverage, and remote GitHub Actions CI green on `HEAD`.
 
 ## Micro-Task Execution Checklist
@@ -33,8 +33,8 @@ Deliver an end-to-end Unit Turnovers, Make-Ready Checklists & Vacancy Readiness 
 - [x] Task 5: Implement RAG prompt grounding and macro variables in `api/tenant_context.py` with tests.
 - [x] Task 6: Implement Streamlit client API helpers in `app/api_utils.py` with tests.
 - [x] Task 7: Implement Streamlit UI operations board and session widget in `app/sidebar.py` with UI tests.
-- [ ] Task 8: Version bump to `0.60.0` and update documentation.
-- [ ] Task 9: Final self-review, local CI-parity verification, remote CI green check, and Draft PR delivery.
+- [x] Task 8: Version bump to `0.60.0` and update documentation.
+- [x] Task 9: Final self-review, local CI-parity verification, remote CI green check, and Draft PR delivery.
 
 ## Decision Log
 - **D1: Branching from `phase/v0.59.0-unit-transfers-waitlist`**: Because `v0.59.0` is complete with green CI and open Draft PR #31, branching `phase/v0.60.0-unit-turnovers-make-ready` from `v0.59.0` preserves sequential versioning (`0.59.0 -> 0.60.0`) and prevents merge conflicts with `v0.59.0`.
@@ -48,3 +48,11 @@ Deliver an end-to-end Unit Turnovers, Make-Ready Checklists & Vacancy Readiness 
   - `python -m mypy api/ app/ scripts/` → exit 0 (51 source files) ✅
   - `python -m pytest -q` → `1208 passed, 21 deselected` (coverage 90.95%) ✅
   - Remote CI on `phase/v0.59.0-unit-transfers-waitlist` (`#47227197325`) → `success` ✅
+- Final Verification (`phase/v0.60.0-unit-turnovers-make-ready` @ `71c1536`):
+  - `python -m ruff check api/ app/ tests/ scripts/` → exit 0 ✅
+  - `python -m mypy api/ app/ scripts/` → exit 0 (52 source files) ✅
+  - Secret scan regex across tracked files → 0 hits, exit 0 ✅
+  - `python -m pytest -q` → `1220 passed, 21 deselected` (Total coverage: **91.27%**, >= 80.0% required) ✅
+  - End-to-end real workflow verification (`POST /turnovers` -> `PATCH /tasks/{id}` -> `POST /qc` -> `POST /mark-occupied` -> `GET /turnovers/metrics`) → exit 0 ✅
+  - Remote GitHub Actions CI Run `#47460921485` (PR #32): `test` (3m50s) ✅, `e2e` (3m40s) ✅
+  - Draft PR: https://github.com/Mohamed-ahmed-shokry/Custmer_Support_Agent/pull/32
