@@ -11,7 +11,7 @@ Deliver an end-to-end Unit Turnovers, Make-Ready Checklists & Vacancy Readiness 
   - 12 request/response models and 6 `turnover.*` webhook events registered.
 - [x] **AC3: FastAPI Endpoints & 1-Click Session Submission (`api/main.py`)**
   - 12 endpoints for `/turnovers/*`, `/units/{id}/turnovers/summary`, and `/sessions/{id}/turnovers/submit`.
-- [ ] **AC4: Conversational RAG Grounding & Prompt Macros (`api/tenant_context.py`)**
+- [x] **AC4: Conversational RAG Grounding & Prompt Macros (`api/tenant_context.py`)**
   - Context block `[UNIT TURNOVER & MAKE-READY STATUS]` and 5 macro variables (`{turnover_active_count}`, `{turnover_latest_status}`, `{turnover_target_ready_date}`, `{turnover_tasks_completed}`, `{turnover_qc_status}`).
 - [ ] **AC5: Streamlit API Client Helpers (`app/api_utils.py`)**
   - 10 typed client API wrappers for all unit turnover endpoints.
@@ -30,7 +30,7 @@ Deliver an end-to-end Unit Turnovers, Make-Ready Checklists & Vacancy Readiness 
 - [x] Task 2: Implement `api/turnovers.py` (enums, schema, seeds, CRUD, checklist tasks, cost rollups, QC gate, mark-occupied, summaries, KPIs) with unit tests.
 - [x] Task 3: Register `turnover.*` webhook events in `api/db_utils.py` and add Pydantic schemas in `api/pydantic_models.py` with tests.
 - [x] Task 4: Implement FastAPI endpoints and 1-click session submission in `api/main.py` with route integration tests.
-- [ ] Task 5: Implement RAG prompt grounding and macro variables in `api/tenant_context.py` with tests.
+- [x] Task 5: Implement RAG prompt grounding and macro variables in `api/tenant_context.py` with tests.
 - [ ] Task 6: Implement Streamlit client API helpers in `app/api_utils.py` with tests.
 - [ ] Task 7: Implement Streamlit UI operations board and session widget in `app/sidebar.py` with UI tests.
 - [ ] Task 8: Version bump to `0.60.0` and update documentation.
