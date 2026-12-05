@@ -41,6 +41,7 @@ from api import (
     sla,
     sublets,
     tenant_context,
+    turnovers,
     unit_transfers,
     utilities,
     vendors,
@@ -523,6 +524,11 @@ from api.pydantic_models import (
     TransferOfferResponseRequest,
     TransferOfferUnitRequest,
     TransferUpdateRequest,
+    TurnoverCreateRequest,
+    TurnoverItem,
+    TurnoverListResponse,
+    TurnoverMetricsResponse,
+    TurnoverUpdateRequest,
     UnauthorizedRentalFineRequest,
     UnauthorizedRentalItem,
     UnauthorizedRentalListResponse,
@@ -10468,3 +10474,88 @@ def session_submit_transfer_route(session_id: str, request: SessionSubmitTransfe
         status_code = 404 if "not found" in str(exc).lower() else 400
         raise HTTPException(status_code=status_code, detail=str(exc)) from exc
     return TransferItem(**created)
+
+
+# --- Unit Turnovers, Make-Ready Checklists & Vacancy Readiness (v0.60.0) ---
+
+
+@app.get("/turnovers/metrics", response_model=TurnoverMetricsResponse)
+def get_turnover_metrics_route():
+    """Retrieve portfolio-wide unit turnover and make-ready readiness KPIs."""
+    return TurnoverMetricsResponse(**turnovers.get_turnover_metrics())
+
+
+@app.post("/turnovers", response_model=TurnoverItem, status_code=201)
+def create_turnover_route(request: TurnoverCreateRequest):
+    """Create a unit turnover with optional default make-ready checklist tasks."""
+    try:
+        created = turnovers.create_turnover(
+            request.unit_id,
+            turnover_reason=request.turnover_reason,
+            move_out_date=request.move_out_date,
+            target_ready_date=request.target_ready_date,
+            projected_move_in_date=request.projected_move_in_date,
+            outgoing_tenant_id=request.outgoing_tenant_id,
+            incoming_tenant_id=request.incoming_tenant_id,
+            notes=request.notes,
+            auto_populate_tasks=request.auto_populate_tasks,
+        )
+    except ValueError as exc:
+        status_code = 404 if "not found" in str(exc).lower() else 400
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return TurnoverItem(**created)
+
+
+@app.get("/turnovers", response_model=TurnoverListResponse)
+def list_turnovers_route(
+    unit_id: str | None = None,
+    status: str | None = None,
+    overdue_only: bool = False,
+):
+    """List unit turnovers with optional unit, status, and overdue filters."""
+    try:
+        items = turnovers.list_turnovers(
+            unit_id=unit_id,
+            status=status,
+            overdue_only=overdue_only,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return TurnoverListResponse(turnovers=[TurnoverItem(**i) for i in items], total=len(items))
+
+
+@app.get("/turnovers/{turnover_id}", response_model=TurnoverItem)
+def get_turnover_route(turnover_id: str):
+    """Retrieve a single unit turnover and its make-ready checklist tasks."""
+    item = turnovers.get_turnover(turnover_id)
+    if not item:
+        raise HTTPException(status_code=404, detail=f"Turnover not found: {turnover_id}")
+    return TurnoverItem(**item)
+
+
+@app.patch("/turnovers/{turnover_id}", response_model=TurnoverItem)
+def update_turnover_route(turnover_id: str, request: TurnoverUpdateRequest):
+    """Update turnover status, target dates, incoming resident, or notes."""
+    try:
+        updated = turnovers.update_turnover(
+            turnover_id,
+            status=request.status,
+            target_ready_date=request.target_ready_date,
+            projected_move_in_date=request.projected_move_in_date,
+            incoming_tenant_id=request.incoming_tenant_id,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        status_code = 404 if "not found" in str(exc).lower() else 400
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Turnover not found: {turnover_id}")
+    return TurnoverItem(**updated)
+
+
+@app.delete("/turnovers/{turnover_id}")
+def delete_turnover_route(turnover_id: str):
+    """Delete a unit turnover and cascade-remove its make-ready tasks."""
+    if not turnovers.delete_turnover(turnover_id):
+        raise HTTPException(status_code=404, detail=f"Turnover not found: {turnover_id}")
+    return {"message": f"Turnover {turnover_id} deleted successfully", "id": turnover_id}
