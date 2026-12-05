@@ -679,3 +679,182 @@ def delete_turnover(turnover_id: str) -> bool:
         return deleted
     finally:
         conn.close()
+
+
+def add_turnover_task(  # noqa: PLR0913
+    turnover_id: str,
+    title: str,
+    *,
+    trade: str = MakeReadyTrade.CLEANING.value,
+    assigned_vendor: str = "",
+    estimated_cost: float = 0.0,
+    notes: str = "",
+) -> dict[str, Any] | None:
+    """Add a make-ready checklist task to a turnover and recompute cost rollups."""
+    init_turnovers_db()
+    if trade not in {t.value for t in MakeReadyTrade}:
+        raise ValueError(f"Invalid make-ready trade: {trade}")
+    if not title.strip():
+        raise ValueError("Task title cannot be empty")
+    if estimated_cost < 0:
+        raise ValueError("estimated_cost must be non-negative")
+
+    now_iso = _now_iso()
+    task_id = _generate_task_id()
+
+    conn = db_utils.get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id FROM unit_turnovers WHERE id = ?", (turnover_id,))
+        if not cursor.fetchone():
+            return None
+
+        cursor.execute(
+            """
+            INSERT INTO turnover_tasks (
+                id, turnover_id, trade, title, status, assigned_vendor,
+                estimated_cost, actual_cost, notes, completed_at, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                task_id,
+                turnover_id,
+                trade,
+                title.strip(),
+                TurnoverTaskStatus.PENDING.value,
+                assigned_vendor.strip(),
+                round(float(estimated_cost), 2),
+                0.0,
+                notes.strip(),
+                None,
+                now_iso,
+                now_iso,
+            ),
+        )
+        _recompute_turnover_costs(cursor, turnover_id)
+        conn.commit()
+        cursor.execute("SELECT * FROM turnover_tasks WHERE id = ?", (task_id,))
+        return _serialize_task(cursor.fetchone())
+    finally:
+        conn.close()
+
+
+def _build_task_update_fields(  # noqa: PLR0913
+    existing_status: str,
+    now_iso: str,
+    *,
+    status: str | None,
+    assigned_vendor: str | None,
+    estimated_cost: float | None,
+    actual_cost: float | None,
+    notes: str | None,
+) -> tuple[list[str], list[Any], bool]:
+    updates: list[str] = []
+    params: list[Any] = []
+    dispatch_completed = False
+    if status is not None:
+        updates.append("status = ?")
+        params.append(status)
+        if status == TurnoverTaskStatus.COMPLETED.value:
+            updates.append("completed_at = ?")
+            params.append(now_iso)
+            dispatch_completed = existing_status != TurnoverTaskStatus.COMPLETED.value
+    if assigned_vendor is not None:
+        updates.append("assigned_vendor = ?")
+        params.append(assigned_vendor.strip())
+    if estimated_cost is not None:
+        updates.append("estimated_cost = ?")
+        params.append(round(float(estimated_cost), 2))
+    if actual_cost is not None:
+        updates.append("actual_cost = ?")
+        params.append(round(float(actual_cost), 2))
+    if notes is not None:
+        updates.append("notes = ?")
+        params.append(notes.strip())
+    return updates, params, dispatch_completed
+
+
+def update_turnover_task(  # noqa: PLR0913
+    turnover_id: str,
+    task_id: str,
+    *,
+    status: str | None = None,
+    assigned_vendor: str | None = None,
+    estimated_cost: float | None = None,
+    actual_cost: float | None = None,
+    notes: str | None = None,
+) -> dict[str, Any] | None:
+    """Update a make-ready task, recompute turnover cost rollups, and advance status."""
+    init_turnovers_db()
+    if status is not None and status not in {s.value for s in TurnoverTaskStatus}:
+        raise ValueError(f"Invalid task status: {status}")
+    if (estimated_cost is not None and estimated_cost < 0) or (
+        actual_cost is not None and actual_cost < 0
+    ):
+        raise ValueError("Task costs must be non-negative")
+
+    now_iso = _now_iso()
+    dispatch_completed = False
+
+    conn = db_utils.get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT * FROM turnover_tasks WHERE id = ? AND turnover_id = ?",
+            (task_id, turnover_id),
+        )
+        existing = cursor.fetchone()
+        if not existing:
+            return None
+
+        updates, params, dispatch_completed = _build_task_update_fields(
+            str(existing["status"]),
+            now_iso,
+            status=status,
+            assigned_vendor=assigned_vendor,
+            estimated_cost=estimated_cost,
+            actual_cost=actual_cost,
+            notes=notes,
+        )
+        if updates:
+            updates.append("updated_at = ?")
+            params.extend([now_iso, task_id])
+            cursor.execute(
+                f"UPDATE turnover_tasks SET {', '.join(updates)} WHERE id = ?",
+                params,
+            )
+
+        if status in (TurnoverTaskStatus.IN_PROGRESS.value, TurnoverTaskStatus.COMPLETED.value):
+            cursor.execute(
+                """
+                UPDATE unit_turnovers
+                SET status = ?, updated_at = ?
+                WHERE id = ? AND status IN (?, ?)
+                """,
+                (
+                    TurnoverStatus.IN_MAKE_READY.value,
+                    now_iso,
+                    turnover_id,
+                    TurnoverStatus.SCHEDULED.value,
+                    TurnoverStatus.VACATED.value,
+                ),
+            )
+
+        _recompute_turnover_costs(cursor, turnover_id)
+        conn.commit()
+        cursor.execute("SELECT * FROM turnover_tasks WHERE id = ?", (task_id,))
+        task = _serialize_task(cursor.fetchone())
+    finally:
+        conn.close()
+
+    if dispatch_completed:
+        webhooks.dispatch_event(
+            "turnover.task_completed",
+            {
+                "turnover_id": turnover_id,
+                "task_id": task["id"],
+                "trade": task["trade"],
+                "actual_cost": task["actual_cost"],
+            },
+        )
+    return task
