@@ -1004,3 +1004,82 @@ def mark_turnover_occupied(
         return _serialize_turnover(row, tasks)
     finally:
         conn.close()
+
+
+def get_unit_turnover_summary(unit_id: str) -> dict[str, Any]:
+    """Return turnover readiness summary for a specific unit."""
+    turnovers = list_turnovers(unit_id=unit_id)
+    active = [t for t in turnovers if t["status"] in ACTIVE_TURNOVER_STATUSES]
+    latest = active[0] if active else (turnovers[0] if turnovers else None)
+    return {
+        "unit_id": unit_id,
+        "total_turnovers": len(turnovers),
+        "active_turnovers": len(active),
+        "overdue_turnovers": sum(1 for t in active if t["is_overdue"]),
+        "latest_status": latest["status"] if latest else "none",
+        "latest_target_ready_date": latest["target_ready_date"] if latest else "N/A",
+        "latest_qc_status": latest["qc_status"] if latest else "none",
+        "latest_tasks_completed": (
+            f"{latest['tasks_completed']}/{latest['tasks_total']}" if latest else "0/0"
+        ),
+        "turnovers": turnovers,
+    }
+
+
+def _days_between(start_iso: str | None, end_iso: str | None) -> int | None:
+    if not start_iso or not end_iso:
+        return None
+    try:
+        start = datetime.date.fromisoformat(start_iso[:10])
+        end = datetime.date.fromisoformat(end_iso[:10])
+    except ValueError:
+        return None
+    return max(0, (end - start).days)
+
+
+def get_turnover_metrics() -> dict[str, Any]:
+    """Compute portfolio-level unit turnover and make-ready readiness KPIs."""
+    turnovers = list_turnovers()
+    active = [t for t in turnovers if t["status"] in ACTIVE_TURNOVER_STATUSES]
+    rent_ready = [t for t in turnovers if t["status"] == TurnoverStatus.RENT_READY.value]
+    occupied = [t for t in turnovers if t["status"] == TurnoverStatus.OCCUPIED.value]
+    overdue = [t for t in active if t["is_overdue"]]
+
+    completed_turns = [t for t in turnovers if t["actual_ready_date"]]
+    turnaround_days = [
+        d
+        for t in completed_turns
+        if (d := _days_between(t["move_out_date"], t["actual_ready_date"])) is not None
+    ]
+    avg_turnaround = (
+        round(sum(turnaround_days) / len(turnaround_days), 1) if turnaround_days else 0.0
+    )
+
+    on_time_count = sum(
+        1
+        for t in completed_turns
+        if t["actual_ready_date"] and t["actual_ready_date"][:10] <= t["target_ready_date"][:10]
+    )
+    on_time_rate = (
+        round((on_time_count / len(completed_turns)) * 100.0, 1) if completed_turns else 100.0
+    )
+
+    total_estimated = round(sum(float(t["estimated_cost"]) for t in turnovers), 2)
+    total_actual = round(sum(float(t["actual_cost"]) for t in turnovers), 2)
+
+    by_status: dict[str, int] = {}
+    for t in turnovers:
+        by_status[t["status"]] = by_status.get(t["status"], 0) + 1
+
+    return {
+        "total_turnovers": len(turnovers),
+        "active_turnovers": len(active),
+        "rent_ready_count": len(rent_ready),
+        "occupied_count": len(occupied),
+        "overdue_count": len(overdue),
+        "avg_turnaround_days": avg_turnaround,
+        "on_time_readiness_rate_pct": on_time_rate,
+        "total_estimated_cost": total_estimated,
+        "total_actual_cost": total_actual,
+        "by_status": by_status,
+    }
