@@ -1625,3 +1625,34 @@ Endpoints for tracking Fair Housing Act (FHA) & ADA reasonable accommodation and
   - `{accommodation_latest_status}`: Status of the most recent request
   - `{accommodation_verification_status}`: Verification status (`not_required`, `pending`, `received`, `verified`, `insufficient`)
   - `{accommodation_response_due}`: Interactive-process response SLA deadline (`YYYY-MM-DD`)
+
+---
+
+## Resident Unit Transfers, Internal Upgrades & Waitlist Management (v0.59.0)
+
+Endpoints for managing internal resident unit transfer requests, priority waitlists, unit offers and resident responses, pre-transfer inspections, transfer fees/waivers, and portfolio retention KPIs.
+
+- `GET /transfers/metrics`: Portfolio-wide transfer & retention KPIs (`active_requests`, `waitlisted_requests`, `offered_requests`, `approved_requests`, `completed_requests`, `conversion_rate_pct`, `avg_rent_delta`, `total_transfer_fees_collected`, `by_reason`, `by_status`).
+- `POST /transfers`: Create a new unit transfer or waitlist request (auto-assigns `waitlist_position` when no `target_unit_id` is specified).
+- `GET /transfers`: List transfer requests with optional filters (`tenant_id`, `current_unit_id`, `target_unit_id`, `status`, `waitlist_priority`, `limit`).
+- `GET /transfers/{request_id}`: Retrieve a single transfer request by ID.
+- `PATCH /transfers/{request_id}`: Update status, waitlist priority, preferred move date, transfer fee, fee waiver, or notes.
+- `POST /transfers/{request_id}/offer-unit`: Offer an available target unit to a waitlisted/requested resident (clears waitlist position and transitions to `unit_offered`).
+- `POST /transfers/{request_id}/respond-offer`: Record resident acceptance (`offer_accepted`) or decline (`declined`).
+- `POST /transfers/{request_id}/inspection`: Record pre-transfer inspection status (`scheduled`, `passed`, `failed`); `passed` auto-approves accepted offers.
+- `POST /transfers/{request_id}/complete`: Complete an approved or offer-accepted transfer (supports optional fee waiver).
+- `GET /tenants/{tenant_id}/transfers/summary`: Resident-scoped transfer and waitlist summary.
+- `GET /units/{unit_id}/transfers/summary`: Unit-scoped summary covering inbound target and outbound current unit transfers.
+- `POST /sessions/{session_id}/transfers/submit`: 1-click unit transfer or waitlist submission directly from a tenant-linked support session.
+
+### Webhook Events (v0.59.0)
+- `transfer.requested`, `transfer.unit_offered`, `transfer.offer_accepted`, `transfer.approved`, `transfer.completed`, `transfer.declined`.
+
+### Conversational RAG Grounding & Macros (v0.59.0)
+- RAG block: `[RESIDENT UNIT TRANSFERS & INTERNAL WAITLIST]`
+- Macros:
+  - `{transfer_active_count}`: Count of active transfer/waitlist requests
+  - `{transfer_latest_status}`: Status of the most recent transfer request
+  - `{transfer_waitlist_position}`: Current waitlist queue position (or `none`)
+  - `{transfer_target_unit}`: Offered/target unit ID (or `none`)
+  - `{transfer_inspection_status}`: Pre-transfer inspection status (`not_scheduled`, `scheduled`, `passed`, `failed`)

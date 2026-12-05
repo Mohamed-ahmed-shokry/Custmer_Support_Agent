@@ -41,6 +41,7 @@ from api import (
     sla,
     sublets,
     tenant_context,
+    unit_transfers,
     utilities,
     vendors,
     webhooks,
@@ -469,6 +470,7 @@ from api.pydantic_models import (
     SessionSubmitApplicationRequest,
     SessionSubmitInsuranceRequest,
     SessionSubmitSubletRequest,
+    SessionSubmitTransferRequest,
     SessionSubmitViolationAppealRequest,
     SessionSummaryRequest,
     SessionSummaryResponse,
@@ -511,6 +513,16 @@ from api.pydantic_models import (
     TenantSupportHistorySessionItem,
     TenantUpdateRequest,
     TenantUtilitiesSummaryResponse,
+    TransferCompleteRequest,
+    TransferCreateRequest,
+    TransferEntitySummaryResponse,
+    TransferInspectionRequest,
+    TransferItem,
+    TransferListResponse,
+    TransferMetricsResponse,
+    TransferOfferResponseRequest,
+    TransferOfferUnitRequest,
+    TransferUpdateRequest,
     UnauthorizedRentalFineRequest,
     UnauthorizedRentalItem,
     UnauthorizedRentalListResponse,
@@ -10259,3 +10271,200 @@ def session_submit_accommodation_route(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return AccommodationItem(**created)
+
+
+# --- Resident Unit Transfers & Internal Waitlist Routes (v0.59.0) ---
+
+
+@app.get("/transfers/metrics", response_model=TransferMetricsResponse)
+def get_transfer_metrics_route():
+    """Retrieve portfolio-wide resident unit transfer and retention KPIs."""
+    return TransferMetricsResponse(**unit_transfers.get_transfer_metrics_summary())
+
+
+@app.post("/transfers", response_model=TransferItem, status_code=201)
+def create_transfer_route(request: TransferCreateRequest):
+    """Create a new resident unit transfer or internal waitlist request."""
+    try:
+        created = unit_transfers.create_transfer_request(
+            tenant_id=request.tenant_id,
+            current_unit_id=request.current_unit_id,
+            target_unit_id=request.target_unit_id,
+            desired_bedrooms=request.desired_bedrooms,
+            transfer_reason=request.transfer_reason,
+            preferred_move_date=request.preferred_move_date,
+            waitlist_priority=request.waitlist_priority,
+            transfer_fee=request.transfer_fee,
+            fee_waived=request.fee_waived,
+            current_rent=request.current_rent,
+            target_rent=request.target_rent,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        status_code = 404 if "not found" in str(exc).lower() else 400
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return TransferItem(**created)
+
+
+@app.get("/transfers", response_model=TransferListResponse)
+def list_transfers_route(  # noqa: PLR0913, PLR0917
+    tenant_id: str | None = None,
+    current_unit_id: str | None = None,
+    target_unit_id: str | None = None,
+    status: str | None = None,
+    waitlist_priority: str | None = None,
+    limit: int = 100,
+):
+    """List resident unit transfer requests with optional filters."""
+    items = unit_transfers.list_transfer_requests(
+        tenant_id=tenant_id,
+        current_unit_id=current_unit_id,
+        target_unit_id=target_unit_id,
+        status=status,
+        waitlist_priority=waitlist_priority,
+        limit=limit,
+    )
+    return TransferListResponse(
+        requests=[TransferItem(**i) for i in items],
+        total=len(items),
+    )
+
+
+@app.get("/transfers/{request_id}", response_model=TransferItem)
+def get_transfer_route(request_id: str):
+    """Retrieve a single unit transfer request by ID."""
+    item = unit_transfers.get_transfer_request(request_id)
+    if not item:
+        raise HTTPException(status_code=404, detail=f"Transfer request not found: {request_id}")
+    return TransferItem(**item)
+
+
+@app.patch("/transfers/{request_id}", response_model=TransferItem)
+def update_transfer_route(request_id: str, request: TransferUpdateRequest):
+    """Update editable fields on a unit transfer request."""
+    try:
+        updated = unit_transfers.update_transfer_request(
+            request_id,
+            status=request.status,
+            waitlist_priority=request.waitlist_priority,
+            preferred_move_date=request.preferred_move_date,
+            transfer_fee=request.transfer_fee,
+            fee_waived=request.fee_waived,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Transfer request not found: {request_id}")
+    return TransferItem(**updated)
+
+
+@app.post("/transfers/{request_id}/offer-unit", response_model=TransferItem)
+def offer_transfer_unit_route(request_id: str, request: TransferOfferUnitRequest):
+    """Offer an available target unit to a waitlisted or requested transfer resident."""
+    try:
+        updated = unit_transfers.offer_transfer_unit(
+            request_id,
+            target_unit_id=request.target_unit_id,
+            target_rent=request.target_rent,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        status_code = 404 if "not found" in str(exc).lower() else 400
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Transfer request not found: {request_id}")
+    return TransferItem(**updated)
+
+
+@app.post("/transfers/{request_id}/respond-offer", response_model=TransferItem)
+def respond_transfer_offer_route(request_id: str, request: TransferOfferResponseRequest):
+    """Record resident acceptance or decline of an offered transfer unit."""
+    try:
+        updated = unit_transfers.respond_transfer_offer(
+            request_id,
+            accepted=request.accepted,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Transfer request not found: {request_id}")
+    return TransferItem(**updated)
+
+
+@app.post("/transfers/{request_id}/inspection", response_model=TransferItem)
+def record_transfer_inspection_route(request_id: str, request: TransferInspectionRequest):
+    """Record pre-transfer unit inspection outcome (passed auto-approves accepted offers)."""
+    try:
+        updated = unit_transfers.record_transfer_inspection(
+            request_id,
+            inspection_status=request.inspection_status,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Transfer request not found: {request_id}")
+    return TransferItem(**updated)
+
+
+@app.post("/transfers/{request_id}/complete", response_model=TransferItem)
+def complete_transfer_route(request_id: str, request: TransferCompleteRequest):
+    """Complete an approved or offer-accepted resident unit transfer."""
+    try:
+        updated = unit_transfers.complete_transfer_request(
+            request_id,
+            waive_fee=request.waive_fee,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Transfer request not found: {request_id}")
+    return TransferItem(**updated)
+
+
+@app.get("/tenants/{tenant_id}/transfers/summary", response_model=TransferEntitySummaryResponse)
+def get_tenant_transfers_summary_route(tenant_id: str):
+    """Retrieve resident unit transfer and waitlist summary."""
+    return TransferEntitySummaryResponse(
+        **unit_transfers.get_tenant_transfers_summary(tenant_id)
+    )
+
+
+@app.get("/units/{unit_id}/transfers/summary", response_model=TransferEntitySummaryResponse)
+def get_unit_transfers_summary_route(unit_id: str):
+    """Retrieve unit-scoped transfer summary (inbound or outbound)."""
+    return TransferEntitySummaryResponse(**unit_transfers.get_unit_transfers_summary(unit_id))
+
+
+@app.post(
+    "/sessions/{session_id}/transfers/submit",
+    response_model=TransferItem,
+    status_code=201,
+)
+def session_submit_transfer_route(session_id: str, request: SessionSubmitTransferRequest):
+    """1-click unit transfer or waitlist submission directly from an active support session."""
+    context = db_utils.get_session_tenant_context(session_id)
+    if not context or not context.get("tenant") or not context["tenant"].get("unit_id"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Session '{session_id}' is not linked to a resident with an assigned unit.",
+        )
+    tenant = context["tenant"]
+    try:
+        created = unit_transfers.create_transfer_request(
+            tenant_id=str(tenant["id"]),
+            current_unit_id=str(tenant["unit_id"]),
+            target_unit_id=request.target_unit_id,
+            desired_bedrooms=request.desired_bedrooms,
+            transfer_reason=request.transfer_reason,
+            preferred_move_date=request.preferred_move_date,
+            waitlist_priority=request.waitlist_priority,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        status_code = 404 if "not found" in str(exc).lower() else 400
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return TransferItem(**created)

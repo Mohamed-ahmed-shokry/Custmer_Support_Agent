@@ -381,6 +381,12 @@ VALID_WEBHOOK_EVENTS = {
     "accommodation.denied",
     "accommodation.completed",
     "accommodation.sla_overdue",
+    "transfer.requested",
+    "transfer.unit_offered",
+    "transfer.offer_accepted",
+    "transfer.approved",
+    "transfer.completed",
+    "transfer.declined",
 }
 
 _CREATE_KNOWLEDGE_GAPS_TABLE = (

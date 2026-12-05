@@ -262,6 +262,7 @@ from api.pydantic_models import (
     SessionSubmitApplicationRequest,
     SessionSubmitInsuranceRequest,
     SessionSubmitSubletRequest,
+    SessionSubmitTransferRequest,
     SessionSubmitViolationAppealRequest,
     SessionSummaryRequest,
     SessionSummaryResponse,
@@ -302,6 +303,14 @@ from api.pydantic_models import (
     TenantSupportHistorySessionItem,
     TenantUpdateRequest,
     TenantUtilitiesSummaryResponse,
+    TransferCompleteRequest,
+    TransferCreateRequest,
+    TransferEntitySummaryResponse,
+    TransferInspectionRequest,
+    TransferMetricsResponse,
+    TransferOfferResponseRequest,
+    TransferOfferUnitRequest,
+    TransferUpdateRequest,
     UnauthorizedRentalFineRequest,
     UnauthorizedRentalItem,
     UnauthorizedRentalListResponse,
@@ -3979,3 +3988,43 @@ def test_accommodations_models():
         category="assistance_animal",
     )
     assert s_req.category == "assistance_animal"
+
+
+def test_unit_transfers_models():
+    """Verify resident unit transfer and waitlist Pydantic models validation."""
+    expected_fee = 350.0
+    expected_rent = 2600.0
+
+    c_req = TransferCreateRequest(
+        tenant_id="tenant_1",
+        current_unit_id="unit_101",
+        desired_bedrooms=2,
+        transfer_reason="upgrade",
+        transfer_fee=expected_fee,
+    )
+    assert c_req.waitlist_priority == "standard"
+    assert c_req.transfer_fee == expected_fee
+
+    u_req = TransferUpdateRequest(fee_waived=True, notes="Loyalty waiver")
+    assert u_req.fee_waived is True
+
+    o_req = TransferOfferUnitRequest(target_unit_id="unit_202", target_rent=expected_rent)
+    assert o_req.target_rent == expected_rent
+
+    r_req = TransferOfferResponseRequest(accepted=True, notes="Accepted")
+    assert r_req.accepted is True
+
+    i_req = TransferInspectionRequest(inspection_status="passed")
+    assert i_req.inspection_status == "passed"
+
+    comp_req = TransferCompleteRequest(waive_fee=False)
+    assert comp_req.waive_fee is False
+
+    summary = TransferEntitySummaryResponse(tenant_id="tenant_1", active_requests=1)
+    assert summary.active_requests == 1
+
+    metrics = TransferMetricsResponse(total_requests=2, avg_rent_delta=expected_fee)
+    assert metrics.avg_rent_delta == expected_fee
+
+    s_req = SessionSubmitTransferRequest(desired_bedrooms=2, transfer_reason="upgrade")
+    assert s_req.transfer_reason == "upgrade"
