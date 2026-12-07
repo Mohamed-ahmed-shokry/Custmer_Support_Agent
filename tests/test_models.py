@@ -263,6 +263,7 @@ from api.pydantic_models import (
     SessionSubmitInsuranceRequest,
     SessionSubmitSubletRequest,
     SessionSubmitTransferRequest,
+    SessionSubmitTurnoverRequest,
     SessionSubmitViolationAppealRequest,
     SessionSummaryRequest,
     SessionSummaryResponse,
@@ -311,6 +312,13 @@ from api.pydantic_models import (
     TransferOfferResponseRequest,
     TransferOfferUnitRequest,
     TransferUpdateRequest,
+    TurnoverCreateRequest,
+    TurnoverMarkOccupiedRequest,
+    TurnoverMetricsResponse,
+    TurnoverQCRecordRequest,
+    TurnoverTaskCreateRequest,
+    TurnoverTaskUpdateRequest,
+    TurnoverUpdateRequest,
     UnauthorizedRentalFineRequest,
     UnauthorizedRentalItem,
     UnauthorizedRentalListResponse,
@@ -325,6 +333,7 @@ from api.pydantic_models import (
     UnitOccupancyResponse,
     UnitOwnerApprovalsSummaryResponse,
     UnitResponse,
+    UnitTurnoverSummaryResponse,
     UnitUpdateRequest,
     UnitUtilitiesSummaryResponse,
     UpdateSessionRequest,
@@ -4028,3 +4037,35 @@ def test_unit_transfers_models():
 
     s_req = SessionSubmitTransferRequest(desired_bedrooms=2, transfer_reason="upgrade")
     assert s_req.transfer_reason == "upgrade"
+
+
+def test_unit_turnover_models_v060() -> None:
+    est_cost = 250.0
+    act_cost = 230.0
+
+    c_req = TurnoverCreateRequest(unit_id="unit_101", turnover_reason="lease_end")
+    assert c_req.auto_populate_tasks is True
+
+    u_req = TurnoverUpdateRequest(status="in_make_ready", notes="Started work")
+    assert u_req.status == "in_make_ready"
+
+    t_req = TurnoverTaskCreateRequest(title="Deep clean", trade="cleaning", estimated_cost=est_cost)
+    assert t_req.estimated_cost == est_cost
+
+    tu_req = TurnoverTaskUpdateRequest(status="completed", actual_cost=act_cost)
+    assert tu_req.actual_cost == act_cost
+
+    qc_req = TurnoverQCRecordRequest(qc_status="passed", qc_inspector="Alex")
+    assert qc_req.qc_status == "passed"
+
+    occ_req = TurnoverMarkOccupiedRequest(incoming_tenant_id="tenant_2")
+    assert occ_req.incoming_tenant_id == "tenant_2"
+
+    summary = UnitTurnoverSummaryResponse(unit_id="unit_101", active_turnovers=1)
+    assert summary.active_turnovers == 1
+
+    metrics = TurnoverMetricsResponse(total_turnovers=3, total_actual_cost=act_cost)
+    assert metrics.total_actual_cost == act_cost
+
+    s_req = SessionSubmitTurnoverRequest(turnover_reason="unit_transfer")
+    assert s_req.turnover_reason == "unit_transfer"

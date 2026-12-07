@@ -387,6 +387,12 @@ VALID_WEBHOOK_EVENTS = {
     "transfer.approved",
     "transfer.completed",
     "transfer.declined",
+    "turnover.created",
+    "turnover.task_completed",
+    "turnover.qc_passed",
+    "turnover.qc_failed",
+    "turnover.rent_ready",
+    "turnover.overdue",
 }
 
 _CREATE_KNOWLEDGE_GAPS_TABLE = (

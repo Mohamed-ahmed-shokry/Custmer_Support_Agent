@@ -25,6 +25,7 @@ from api import (
     preventative_maintenance,
     security_deposits,
     sublets,
+    turnovers,
     unit_transfers,
     utilities,
     vendors,
@@ -1249,6 +1250,36 @@ def test_unit_transfers_rag_context_and_macros():
         "Hi {customer_name}, you have {transfer_active_count} active transfer(s): "
         "status {transfer_latest_status}, waitlist #{transfer_waitlist_position}, "
         "target unit {transfer_target_unit}, inspection {transfer_inspection_status}."
+    )
+    rendered, unresolved = render_template(template, session_id=sid)
+    assert unresolved == []
+    assert "Sarah Connor" in rendered
+
+
+def test_unit_turnovers_rag_context_and_macros():
+    """Verify unit turnovers RAG context injection and 5 macro variables."""
+    sid = "sess-trn-context"
+    db_utils.insert_application_logs(
+        sid, "Make-ready status", "When will my unit turnover be rent-ready?", "gpt-4o"
+    )
+    db_utils.link_session_tenant(sid, tenant_id="tenant_1")
+    turnovers.init_turnovers_db()
+
+    context = build_tenant_rag_context(session_id=sid)
+    assert "[UNIT TURNOVER & MAKE-READY STATUS]" in context
+    assert "Active Turnovers:" in context
+
+    variables = extract_tenant_macro_variables(session_id=sid)
+    assert "turnover_active_count" in variables
+    assert "turnover_latest_status" in variables
+    assert "turnover_target_ready_date" in variables
+    assert "turnover_tasks_completed" in variables
+    assert "turnover_qc_status" in variables
+
+    template = (
+        "Hi {customer_name}, active turns: {turnover_active_count}, "
+        "status: {turnover_latest_status}, target ready: {turnover_target_ready_date}, "
+        "tasks: {turnover_tasks_completed}, QC: {turnover_qc_status}."
     )
     rendered, unresolved = render_template(template, session_id=sid)
     assert unresolved == []

@@ -4611,3 +4611,79 @@ def test_unit_transfers_client_api_utils_errors(monkeypatch):
     assert api_utils.complete_transfer_request_api("xfr_1") is None
     assert api_utils.get_tenant_transfers_summary_api("tenant_1") is None
     assert api_utils.session_submit_transfer_api("s1", {}) is None
+
+
+def test_unit_turnovers_client_api_utils_happy_path(monkeypatch):
+    """Verify happy-path calls for all unit turnover client API wrappers."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(api_utils, "st", fake_st)
+
+    class TurnoverRouter:
+        def get(self, url, **kwargs):
+            if url.endswith("/turnovers/metrics"):
+                return FakeResponse(200, {"total_turnovers": 2, "active_turnovers": 1})
+            if url.endswith("/turnovers"):
+                return FakeResponse(200, {"turnovers": [{"id": "trn_1"}], "total": 1})
+            if url.endswith("/units/unit_101/turnovers/summary"):
+                return FakeResponse(200, {"unit_id": "unit_101", "active_turnovers": 1})
+            return FakeResponse(404, {"detail": "Not found"})
+
+        def post(self, url, **kwargs):
+            if url.endswith("/turnovers"):
+                return FakeResponse(201, {"id": "trn_new"})
+            if url.endswith("/tasks"):
+                return FakeResponse(201, {"id": "tsk_new"})
+            if url.endswith("/qc"):
+                return FakeResponse(200, {"id": "trn_1", "status": "rent_ready"})
+            if url.endswith("/mark-occupied"):
+                return FakeResponse(200, {"id": "trn_1", "status": "occupied"})
+            if url.endswith("/turnovers/submit"):
+                return FakeResponse(201, {"id": "trn_sess"})
+            return FakeResponse(400, {"detail": "Bad request"})
+
+        def patch(self, url, **kwargs):
+            if "/tasks/" in url:
+                return FakeResponse(200, {"id": "tsk_1", "status": "completed"})
+            return FakeResponse(200, {"id": "trn_1", "status": "vacated"})
+
+        def delete(self, url, **kwargs):
+            return FakeResponse(200, {"id": "trn_1", "message": "deleted"})
+
+    monkeypatch.setattr(api_utils, "requests", TurnoverRouter())
+
+    expected_total = 2
+    assert api_utils.get_turnover_metrics_api()["total_turnovers"] == expected_total
+    assert api_utils.list_turnovers_api(unit_id="unit_101", overdue_only=True)["total"] == 1
+    assert api_utils.create_turnover_api({"unit_id": "unit_101"})["id"] == "trn_new"
+    assert api_utils.update_turnover_api("trn_1", {"status": "vacated"})["status"] == "vacated"
+    assert api_utils.delete_turnover_api("trn_1")["id"] == "trn_1"
+    assert api_utils.add_turnover_task_api("trn_1", {"title": "Clean"})["id"] == "tsk_new"
+    assert (
+        api_utils.update_turnover_task_api("trn_1", "tsk_1", {"status": "completed"})["status"]
+        == "completed"
+    )
+    assert api_utils.record_turnover_qc_api("trn_1", {"qc_status": "passed"})["status"] == (
+        "rent_ready"
+    )
+    assert api_utils.mark_turnover_occupied_api("trn_1")["status"] == "occupied"
+    assert api_utils.get_unit_turnovers_summary_api("unit_101")["active_turnovers"] == 1
+    assert api_utils.session_submit_turnover_api("s1", {})["id"] == "trn_sess"
+
+
+def test_unit_turnovers_client_api_utils_errors(monkeypatch):
+    """Verify error handling and network exceptions in unit turnover API helpers."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(api_utils, "st", fake_st)
+    monkeypatch.setattr(api_utils, "requests", BoomRequests())
+
+    assert api_utils.get_turnover_metrics_api() is None
+    assert api_utils.list_turnovers_api() is None
+    assert api_utils.create_turnover_api({}) is None
+    assert api_utils.update_turnover_api("trn_1", {}) is None
+    assert api_utils.delete_turnover_api("trn_1") is None
+    assert api_utils.add_turnover_task_api("trn_1", {}) is None
+    assert api_utils.update_turnover_task_api("trn_1", "tsk_1", {}) is None
+    assert api_utils.record_turnover_qc_api("trn_1", {}) is None
+    assert api_utils.mark_turnover_occupied_api("trn_1") is None
+    assert api_utils.get_unit_turnovers_summary_api("unit_101") is None
+    assert api_utils.session_submit_turnover_api("s1", {}) is None

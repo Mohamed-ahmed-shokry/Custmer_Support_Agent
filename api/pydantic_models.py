@@ -5727,3 +5727,131 @@ class SessionSubmitTransferRequest(BaseModel):
     preferred_move_date: str | None = Field(default=None, max_length=30)
     waitlist_priority: str = Field(default="standard", max_length=40)
     notes: str = Field(default="", max_length=2000)
+
+
+# --- Unit Turnovers, Make-Ready Checklists & Vacancy Readiness (v0.60.0) ---
+
+
+class TurnoverCreateRequest(BaseModel):
+    unit_id: str = Field(..., min_length=1, max_length=80)
+    turnover_reason: str = Field(default="lease_end", max_length=40)
+    move_out_date: str | None = Field(default=None, max_length=30)
+    target_ready_date: str | None = Field(default=None, max_length=30)
+    projected_move_in_date: str | None = Field(default=None, max_length=30)
+    outgoing_tenant_id: str | None = Field(default=None, max_length=80)
+    incoming_tenant_id: str | None = Field(default=None, max_length=80)
+    notes: str = Field(default="", max_length=2000)
+    auto_populate_tasks: bool = True
+
+
+class TurnoverUpdateRequest(BaseModel):
+    status: str | None = Field(default=None, max_length=40)
+    target_ready_date: str | None = Field(default=None, max_length=30)
+    projected_move_in_date: str | None = Field(default=None, max_length=30)
+    incoming_tenant_id: str | None = Field(default=None, max_length=80)
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class TurnoverTaskCreateRequest(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+    trade: str = Field(default="cleaning", max_length=40)
+    assigned_vendor: str = Field(default="", max_length=120)
+    estimated_cost: float = Field(default=0.0, ge=0.0)
+    notes: str = Field(default="", max_length=1000)
+
+
+class TurnoverTaskUpdateRequest(BaseModel):
+    status: str | None = Field(default=None, max_length=40)
+    assigned_vendor: str | None = Field(default=None, max_length=120)
+    estimated_cost: float | None = Field(default=None, ge=0.0)
+    actual_cost: float | None = Field(default=None, ge=0.0)
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+class TurnoverQCRecordRequest(BaseModel):
+    qc_status: str = Field(..., min_length=1, max_length=40)
+    qc_inspector: str = Field(default="", max_length=120)
+    qc_notes: str = Field(default="", max_length=2000)
+
+
+class TurnoverMarkOccupiedRequest(BaseModel):
+    incoming_tenant_id: str | None = Field(default=None, max_length=80)
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class SessionSubmitTurnoverRequest(BaseModel):
+    turnover_reason: str = Field(default="lease_end", max_length=40)
+    move_out_date: str | None = Field(default=None, max_length=30)
+    target_ready_date: str | None = Field(default=None, max_length=30)
+    notes: str = Field(default="", max_length=2000)
+    auto_populate_tasks: bool = True
+
+
+class TurnoverTaskItem(BaseModel):
+    id: str
+    turnover_id: str
+    trade: str
+    title: str
+    status: str
+    assigned_vendor: str = ""
+    estimated_cost: float = 0.0
+    actual_cost: float = 0.0
+    notes: str = ""
+    completed_at: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class TurnoverItem(BaseModel):
+    id: str
+    unit_id: str
+    outgoing_tenant_id: str | None = None
+    incoming_tenant_id: str | None = None
+    turnover_reason: str
+    status: str
+    move_out_date: str
+    target_ready_date: str
+    actual_ready_date: str | None = None
+    projected_move_in_date: str | None = None
+    estimated_cost: float = 0.0
+    actual_cost: float = 0.0
+    qc_status: str = "pending"
+    qc_inspector: str = ""
+    qc_notes: str = ""
+    notes: str = ""
+    is_overdue: bool = False
+    tasks_total: int = 0
+    tasks_completed: int = 0
+    tasks: list[TurnoverTaskItem] = Field(default_factory=list)
+    created_at: str
+    updated_at: str
+
+
+class TurnoverListResponse(BaseModel):
+    turnovers: list[TurnoverItem] = Field(default_factory=list)
+    total: int = 0
+
+
+class UnitTurnoverSummaryResponse(BaseModel):
+    unit_id: str
+    total_turnovers: int = 0
+    active_turnovers: int = 0
+    overdue_turnovers: int = 0
+    latest_status: str = "none"
+    latest_target_ready_date: str = "N/A"
+    latest_qc_status: str = "none"
+    latest_tasks_completed: str = "0/0"
+    turnovers: list[TurnoverItem] = Field(default_factory=list)
+
+
+class TurnoverMetricsResponse(BaseModel):
+    total_turnovers: int = 0
+    active_turnovers: int = 0
+    rent_ready_count: int = 0
+    occupied_count: int = 0
+    overdue_count: int = 0
+    avg_turnaround_days: float = 0.0
+    on_time_readiness_rate_pct: float = 100.0
+    total_estimated_cost: float = 0.0
+    total_actual_cost: float = 0.0
+    by_status: dict[str, int] = Field(default_factory=dict)

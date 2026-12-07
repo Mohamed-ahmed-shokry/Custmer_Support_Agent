@@ -26,6 +26,7 @@ from api import (
     preventative_maintenance,
     security_deposits,
     sublets,
+    turnovers,
     unit_transfers,
     utilities,
     vendors,
@@ -1598,6 +1599,10 @@ def build_tenant_rag_context(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917
     elif resolved_unit_id:
         transfer_summary = unit_transfers.get_unit_transfers_summary(resolved_unit_id)
 
+    turnover_summary: dict[str, Any] | None = None
+    if resolved_unit_id:
+        turnover_summary = turnovers.get_unit_turnover_summary(resolved_unit_id)
+
     if (
         not tenant
         and not unit
@@ -1753,6 +1758,12 @@ def build_tenant_rag_context(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917
         if lines:
             lines.append("")
         lines.extend(transfer_lines)
+
+    turnover_lines = _format_turnover_lines(turnover_summary)
+    if turnover_lines:
+        if lines:
+            lines.append("")
+        lines.extend(turnover_lines)
 
     return "\n".join(lines)
 
@@ -2123,6 +2134,46 @@ def _format_transfer_lines(transfer_summary: dict[str, Any] | None) -> list[str]
     return lines
 
 
+def _format_turnover_lines(turnover_summary: dict[str, Any] | None) -> list[str]:
+    """Format unit turnover and make-ready status for conversational RAG grounding."""
+    if not turnover_summary or not turnover_summary.get("total_turnovers"):
+        return []
+    lines = ["[UNIT TURNOVER & MAKE-READY STATUS]"]
+    lines.append(
+        f"Active Turnovers: {turnover_summary.get('active_turnovers', 0)} "
+        f"| Overdue: {turnover_summary.get('overdue_turnovers', 0)} "
+        f"| Status: {str(turnover_summary.get('latest_status', 'none')).upper()} "
+        f"| Target Ready: {turnover_summary.get('latest_target_ready_date', 'N/A')} "
+        f"| Tasks: {turnover_summary.get('latest_tasks_completed', '0/0')} "
+        f"| QC: {turnover_summary.get('latest_qc_status', 'none')}"
+    )
+    lines.append("[END UNIT TURNOVER & MAKE-READY STATUS]")
+    return lines
+
+
+def _extract_turnover_vars(turnover_summary: dict[str, Any] | None) -> dict[str, str]:
+    """Extract unit turnover and make-ready template macro variables."""
+    vars_dict: dict[str, str] = {
+        "turnover_active_count": "0",
+        "turnover_latest_status": "none",
+        "turnover_target_ready_date": "N/A",
+        "turnover_tasks_completed": "0/0",
+        "turnover_qc_status": "none",
+    }
+    if not turnover_summary:
+        return vars_dict
+    vars_dict["turnover_active_count"] = str(turnover_summary.get("active_turnovers", 0))
+    vars_dict["turnover_latest_status"] = str(turnover_summary.get("latest_status") or "none")
+    vars_dict["turnover_target_ready_date"] = str(
+        turnover_summary.get("latest_target_ready_date") or "N/A"
+    )
+    vars_dict["turnover_tasks_completed"] = str(
+        turnover_summary.get("latest_tasks_completed") or "0/0"
+    )
+    vars_dict["turnover_qc_status"] = str(turnover_summary.get("latest_qc_status") or "none")
+    return vars_dict
+
+
 def _extract_transfer_vars(transfer_summary: dict[str, Any] | None) -> dict[str, str]:
     """Extract resident unit transfer and waitlist macro variables."""
     vars_dict: dict[str, str] = {
@@ -2466,5 +2517,10 @@ def extract_tenant_macro_variables(  # noqa: PLR0912, PLR0915
     elif resolved_unit_id:
         t_transfer_summary = unit_transfers.get_unit_transfers_summary(resolved_unit_id)
     variables.update(_extract_transfer_vars(t_transfer_summary))
+
+    t_turnover_summary: dict[str, Any] | None = None
+    if resolved_unit_id:
+        t_turnover_summary = turnovers.get_unit_turnover_summary(resolved_unit_id)
+    variables.update(_extract_turnover_vars(t_turnover_summary))
 
     return variables
