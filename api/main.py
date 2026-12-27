@@ -176,9 +176,11 @@ from api.pydantic_models import (
     AnnouncementAcknowledgmentResponse,
     AnnouncementsMetricsResponse,
     AssetCreateRequest,
+    AssetDecommissionRequest,
     AssetItem,
     AssetListResponse,
     AssetMetricsResponse,
+    AssetServiceLogCreateRequest,
     AssetUpdateRequest,
     AutoAssignRequest,
     BillingMetricsResponse,
@@ -442,6 +444,7 @@ from api.pydantic_models import (
     SecurityDepositUpdateRequest,
     SessionAcknowledgeAlertRequest,
     SessionAddDepositDeductionRequest,
+    SessionAssetSubmitRequest,
     SessionAssignmentHistoryResponse,
     SessionAssignmentRecord,
     SessionAssignmentRequest,
@@ -10779,3 +10782,64 @@ def delete_asset_route(asset_id: str):
 def get_unit_assets_summary_route(unit_id: str):
     """Retrieve unit-scoped appliance & warranty readiness summary."""
     return UnitAssetsSummaryResponse(**assets.get_unit_assets_summary(unit_id))
+
+
+@app.post("/assets/{asset_id}/service-logs", response_model=AssetItem, status_code=201)
+def log_asset_service_route(asset_id: str, request: AssetServiceLogCreateRequest):
+    """Record a repair or maintenance service log on an asset."""
+    try:
+        updated = assets.log_asset_service(
+            asset_id,
+            service_date=request.service_date,
+            service_type=request.service_type,
+            vendor_name=request.vendor_name,
+            cost=request.cost,
+            description=request.description,
+            performed_by=request.performed_by,
+            new_condition=request.new_condition,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Asset not found: {asset_id}")
+    return AssetItem(**updated)
+
+
+@app.post("/assets/{asset_id}/decommission", response_model=AssetItem)
+def decommission_asset_route(asset_id: str, request: AssetDecommissionRequest):
+    """Mark an asset as decommissioned."""
+    updated = assets.decommission_asset(asset_id, reason=request.reason)
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Asset not found: {asset_id}")
+    return AssetItem(**updated)
+
+
+@app.post("/sessions/{session_id}/assets/submit", response_model=AssetItem, status_code=201)
+def session_submit_asset_route(session_id: str, request: SessionAssetSubmitRequest):
+    """1-click appliance/asset registration directly from an active support session."""
+    unit_id = request.unit_id
+    if not unit_id:
+        context = db_utils.get_session_tenant_context(session_id)
+        if context and context.get("tenant") and context["tenant"].get("unit_id"):
+            unit_id = str(context["tenant"]["unit_id"])
+    if not unit_id:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Session '{session_id}' is not linked to a resident with an assigned unit.",
+        )
+    try:
+        created = assets.create_asset(
+            unit_id=unit_id,
+            name=request.name,
+            category=request.category,
+            manufacturer=request.manufacturer,
+            model_number=request.model_number,
+            serial_number=request.serial_number,
+            purchase_price=request.purchase_price,
+            warranty_expires_at=request.warranty_expires_at,
+            condition=request.condition,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return AssetItem(**created)
