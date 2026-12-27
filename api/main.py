@@ -18,6 +18,7 @@ from api import (
     accommodations,
     amenities,
     announcements,
+    assets,
     assignment,
     business_hours,
     csat,
@@ -174,6 +175,11 @@ from api.pydantic_models import (
     AnnouncementAcknowledgmentListResponse,
     AnnouncementAcknowledgmentResponse,
     AnnouncementsMetricsResponse,
+    AssetCreateRequest,
+    AssetItem,
+    AssetListResponse,
+    AssetMetricsResponse,
+    AssetUpdateRequest,
     AutoAssignRequest,
     BillingMetricsResponse,
     BillingTransactionCreateRequest,
@@ -541,6 +547,7 @@ from api.pydantic_models import (
     UnauthorizedRentalReportRequest,
     UnauthorizedRentalResponse,
     UnauthorizedRentalUpdateRequest,
+    UnitAssetsSummaryResponse,
     UnitCreateRequest,
     UnitInsuranceSummaryResponse,
     UnitItem,
@@ -10682,3 +10689,93 @@ def session_submit_turnover_route(session_id: str, request: SessionSubmitTurnove
         status_code = 404 if "not found" in str(exc).lower() else 400
         raise HTTPException(status_code=status_code, detail=str(exc)) from exc
     return TurnoverItem(**created)
+
+
+# --- Appliance & Asset Warranty Registry (v0.61.0) ---
+
+
+@app.get("/assets/metrics", response_model=AssetMetricsResponse)
+def get_asset_metrics_route():
+    """Retrieve portfolio-wide appliance & asset warranty KPIs."""
+    return AssetMetricsResponse(**assets.get_asset_metrics())
+
+
+@app.post("/assets", response_model=AssetItem, status_code=201)
+def create_asset_route(request: AssetCreateRequest):
+    """Register a new appliance or capital asset for a unit."""
+    try:
+        created = assets.create_asset(
+            unit_id=request.unit_id,
+            name=request.name,
+            category=request.category,
+            manufacturer=request.manufacturer,
+            model_number=request.model_number,
+            serial_number=request.serial_number,
+            install_date=request.install_date,
+            purchase_price=request.purchase_price,
+            expected_lifespan_years=request.expected_lifespan_years,
+            warranty_provider=request.warranty_provider,
+            warranty_expires_at=request.warranty_expires_at,
+            condition=request.condition,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return AssetItem(**created)
+
+
+@app.get("/assets", response_model=AssetListResponse)
+def list_assets_route(
+    unit_id: str | None = None,
+    category: str | None = None,
+    condition: str | None = None,
+    warranty_status: str | None = None,
+    recommend_replace: bool | None = None,
+):
+    """List unit assets with optional filters."""
+    try:
+        items = assets.list_assets(
+            unit_id=unit_id,
+            category=category,
+            condition=condition,
+            warranty_status=warranty_status,
+            recommend_replace=recommend_replace,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return AssetListResponse(assets=[AssetItem(**i) for i in items], total=len(items))
+
+
+@app.get("/assets/{asset_id}", response_model=AssetItem)
+def get_asset_route(asset_id: str):
+    """Retrieve a single asset with its service history logs."""
+    item = assets.get_asset(asset_id)
+    if not item:
+        raise HTTPException(status_code=404, detail=f"Asset not found: {asset_id}")
+    return AssetItem(**item)
+
+
+@app.patch("/assets/{asset_id}", response_model=AssetItem)
+def update_asset_route(asset_id: str, request: AssetUpdateRequest):
+    """Partially update an asset record."""
+    try:
+        updated = assets.update_asset(asset_id, **request.model_dump(exclude_none=True))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Asset not found: {asset_id}")
+    return AssetItem(**updated)
+
+
+@app.delete("/assets/{asset_id}")
+def delete_asset_route(asset_id: str):
+    """Delete an asset and its cascaded service logs."""
+    if not assets.delete_asset(asset_id):
+        raise HTTPException(status_code=404, detail=f"Asset not found: {asset_id}")
+    return {"deleted": True, "id": asset_id}
+
+
+@app.get("/units/{unit_id}/assets/summary", response_model=UnitAssetsSummaryResponse)
+def get_unit_assets_summary_route(unit_id: str):
+    """Retrieve unit-scoped appliance & warranty readiness summary."""
+    return UnitAssetsSummaryResponse(**assets.get_unit_assets_summary(unit_id))
