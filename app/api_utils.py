@@ -7876,3 +7876,105 @@ def session_submit_turnover_api(
         "initiating unit turnover from session",
         json=payload,
     )
+
+
+# --- Appliance & Asset Warranty Registry API Helpers (v0.61.0) ---
+
+
+def _asset_call(  # noqa: PLR0913, PLR0917
+    method: str,
+    path: str,
+    expected_status: int,
+    failure_message: str,
+    error_context: str,
+    **kwargs: Any,
+) -> dict[str, Any] | None:
+    """Helper to execute appliance and asset warranty API calls."""
+    try:
+        response = getattr(requests, method)(
+            f"{API_BASE_URL}{path}",
+            headers=_request_headers(),
+            timeout=10,
+            **kwargs,
+        )
+        if response.status_code == expected_status:
+            return cast(dict[str, Any], response.json())
+        show_api_error(failure_message, response)
+    except Exception as exc:
+        st.error(f"An error occurred while {error_context}: {exc}")
+    return None
+
+
+def get_asset_metrics_api() -> dict[str, Any] | None:
+    """Fetch portfolio-wide appliance & asset warranty KPIs."""
+    return _asset_call(
+        "get",
+        "/assets/metrics",
+        HTTP_OK,
+        "Failed to fetch asset warranty metrics",
+        "fetching asset warranty metrics",
+    )
+
+
+def list_assets_api(
+    unit_id: str | None = None,
+    category: str | None = None,
+    condition: str | None = None,
+    warranty_status: str | None = None,
+    recommend_replace: bool | None = None,
+) -> dict[str, Any] | None:
+    """List unit assets with optional filters."""
+    params: dict[str, Any] = {}
+    if unit_id:
+        params["unit_id"] = unit_id
+    if category:
+        params["category"] = category
+    if condition:
+        params["condition"] = condition
+    if warranty_status:
+        params["warranty_status"] = warranty_status
+    if recommend_replace is not None:
+        params["recommend_replace"] = str(recommend_replace).lower()
+    return _asset_call(
+        "get",
+        "/assets",
+        HTTP_OK,
+        "Failed to list unit assets",
+        "listing unit assets",
+        params=params,
+    )
+
+
+def create_asset_api(payload: dict[str, Any]) -> dict[str, Any] | None:
+    """Register a new unit appliance or asset."""
+    return _asset_call(
+        "post",
+        "/assets",
+        HTTP_CREATED,
+        "Failed to create unit asset",
+        "creating unit asset",
+        json=payload,
+    )
+
+
+def update_asset_api(asset_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+    """Partially update a unit asset record."""
+    return _asset_call(
+        "patch",
+        f"/assets/{asset_id}",
+        HTTP_OK,
+        f"Failed to update asset '{asset_id}'",
+        "updating unit asset",
+        json=payload,
+    )
+
+
+def delete_asset_api(asset_id: str) -> dict[str, Any] | None:
+    """Delete a unit asset record."""
+    return _asset_call(
+        "delete",
+        f"/assets/{asset_id}",
+        HTTP_OK,
+        f"Failed to delete asset '{asset_id}'",
+        "deleting unit asset",
+    )
