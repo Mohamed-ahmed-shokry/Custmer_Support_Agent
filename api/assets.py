@@ -353,11 +353,11 @@ def create_asset(  # noqa: PLR0913, PLR0917
         conn.commit()
     asset = get_asset(asset_id)
     assert asset is not None
-    webhooks.dispatch_webhook("asset.created", asset)
+    webhooks.dispatch_event("asset.created", asset)
     if asset["warranty_status"] == WarrantyStatus.EXPIRING_SOON.value:
-        webhooks.dispatch_webhook("asset.warranty_expiring", asset)
+        webhooks.dispatch_event("asset.warranty_expiring", asset)
     if asset["recommend_replace"]:
-        webhooks.dispatch_webhook("asset.flagged_replacement", asset)
+        webhooks.dispatch_event("asset.flagged_replacement", asset)
     return asset
 
 
@@ -475,14 +475,14 @@ def update_asset(asset_id: str, **updates: Any) -> dict[str, Any] | None:
         conn.commit()
     updated = get_asset(asset_id)
     assert updated is not None
-    webhooks.dispatch_webhook("asset.updated", updated)
+    webhooks.dispatch_event("asset.updated", updated)
     if updated["recommend_replace"] and not existing["recommend_replace"]:
-        webhooks.dispatch_webhook("asset.flagged_replacement", updated)
+        webhooks.dispatch_event("asset.flagged_replacement", updated)
     if (
         updated["warranty_status"] == WarrantyStatus.EXPIRING_SOON.value
         and existing["warranty_status"] != WarrantyStatus.EXPIRING_SOON.value
     ):
-        webhooks.dispatch_webhook("asset.warranty_expiring", updated)
+        webhooks.dispatch_event("asset.warranty_expiring", updated)
     return updated
 
 
@@ -556,12 +556,12 @@ def log_asset_service(  # noqa: PLR0913, PLR0917
         conn.commit()
     updated = get_asset(asset_id)
     assert updated is not None
-    webhooks.dispatch_webhook(
+    webhooks.dispatch_event(
         "asset.service_logged",
         {"asset_id": asset_id, "service_id": service_id, "cost": round(float(cost), 2)},
     )
     if updated["recommend_replace"] and not existing["recommend_replace"]:
-        webhooks.dispatch_webhook("asset.flagged_replacement", updated)
+        webhooks.dispatch_event("asset.flagged_replacement", updated)
     return updated
 
 
@@ -585,7 +585,7 @@ def decommission_asset(asset_id: str, reason: str = "") -> dict[str, Any] | None
         conn.commit()
     updated = get_asset(asset_id)
     assert updated is not None
-    webhooks.dispatch_webhook("asset.decommissioned", updated)
+    webhooks.dispatch_event("asset.decommissioned", updated)
     return updated
 
 
