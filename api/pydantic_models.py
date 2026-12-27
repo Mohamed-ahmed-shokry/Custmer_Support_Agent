@@ -5855,3 +5855,64 @@ class TurnoverMetricsResponse(BaseModel):
     total_estimated_cost: float = 0.0
     total_actual_cost: float = 0.0
     by_status: dict[str, int] = Field(default_factory=dict)
+
+
+# --- Appliance & Asset Warranty Registry (v0.61.0) ---
+
+
+class AssetCreateRequest(BaseModel):
+    unit_id: str = Field(..., min_length=1)
+    name: str = Field(..., min_length=1)
+    category: str = "other"
+    manufacturer: str = ""
+    model_number: str = ""
+    serial_number: str = ""
+    install_date: str | None = None
+    purchase_price: float = Field(default=0.0, ge=0.0)
+    expected_lifespan_years: int = Field(default=10, gt=0)
+    warranty_provider: str = ""
+    warranty_expires_at: str | None = None
+    condition: str = "good"
+    notes: str = ""
+
+
+class AssetUpdateRequest(BaseModel):
+    name: str | None = None
+    category: str | None = None
+    manufacturer: str | None = None
+    model_number: str | None = None
+    serial_number: str | None = None
+    install_date: str | None = None
+    purchase_price: float | None = Field(default=None, ge=0.0)
+    expected_lifespan_years: int | None = Field(default=None, gt=0)
+    warranty_provider: str | None = None
+    warranty_expires_at: str | None = None
+    condition: str | None = None
+    notes: str | None = None
+
+
+class AssetServiceLogCreateRequest(BaseModel):
+    service_date: str | None = None
+    service_type: str = "repair"
+    vendor_name: str = ""
+    cost: float = Field(default=0.0, ge=0.0)
+    description: str = ""
+    performed_by: str = ""
+    new_condition: str | None = None
+
+
+class AssetDecommissionRequest(BaseModel):
+    reason: str = ""
+
+
+class SessionAssetSubmitRequest(BaseModel):
+    unit_id: str | None = None
+    name: str = Field(..., min_length=1)
+    category: str = "other"
+    manufacturer: str = ""
+    model_number: str = ""
+    serial_number: str = ""
+    purchase_price: float = Field(default=0.0, ge=0.0)
+    warranty_expires_at: str | None = None
+    condition: str = "needs_repair"
+    notes: str = ""
