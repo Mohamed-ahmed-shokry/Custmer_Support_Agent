@@ -564,3 +564,93 @@ def log_asset_service(  # noqa: PLR0913, PLR0917
         webhooks.dispatch_webhook("asset.flagged_replacement", updated)
     return updated
 
+
+def decommission_asset(asset_id: str, reason: str = "") -> dict[str, Any] | None:
+    """Mark an asset as decommissioned with timestamp and optional reason."""
+    init_assets_tables()
+    existing = get_asset(asset_id)
+    if existing is None:
+        return None
+    now = _now_iso()
+    notes = existing["notes"]
+    if reason and reason.strip():
+        suffix = f"Decommissioned: {reason.strip()}"
+        notes = f"{notes}\n{suffix}".strip() if notes else suffix
+    with _get_conn() as conn:
+        conn.execute(
+            "UPDATE unit_assets SET condition = ?, decommissioned_at = ?, notes = ?, "
+            "updated_at = ? WHERE id = ?",
+            (AssetCondition.DECOMMISSIONED.value, now, notes, now, asset_id),
+        )
+        conn.commit()
+    updated = get_asset(asset_id)
+    assert updated is not None
+    webhooks.dispatch_webhook("asset.decommissioned", updated)
+    return updated
+
+
+def get_unit_assets_summary(unit_id: str) -> dict[str, Any]:
+    """Return unit-scoped appliance and warranty readiness summary."""
+    assets = list_assets(unit_id=unit_id)
+    active_assets = [a for a in assets if a["condition"] != AssetCondition.DECOMMISSIONED.value]
+    warranty_active = sum(
+        1 for a in active_assets if a["warranty_status"] == WarrantyStatus.ACTIVE.value
+    )
+    warranty_expiring = sum(
+        1 for a in active_assets if a["warranty_status"] == WarrantyStatus.EXPIRING_SOON.value
+    )
+    needs_attention = sum(
+        1 for a in active_assets if a["condition"] in ATTENTION_CONDITIONS
+    )
+    replacement_candidates = sum(1 for a in active_assets if a["recommend_replace"])
+    expiry_dates = sorted(
+        a["warranty_expires_at"]
+        for a in active_assets
+        if a["warranty_expires_at"]
+        and a["warranty_status"]
+        in {WarrantyStatus.ACTIVE.value, WarrantyStatus.EXPIRING_SOON.value}
+    )
+    latest_expiry = expiry_dates[0] if expiry_dates else "N/A"
+    return {
+        "unit_id": unit_id,
+        "total_assets": len(assets),
+        "active_assets": len(active_assets),
+        "warranty_active_count": warranty_active,
+        "warranty_expiring_count": warranty_expiring,
+        "needs_attention_count": needs_attention,
+        "replacement_candidates": replacement_candidates,
+        "latest_warranty_expiry": latest_expiry,
+        "total_repair_cost": round(sum(float(a["total_repair_cost"]) for a in assets), 2),
+        "assets": assets,
+    }
+
+
+def get_asset_metrics() -> dict[str, Any]:
+    """Compute portfolio-wide appliance & asset warranty KPIs."""
+    assets = list_assets()
+    active_assets = [a for a in assets if a["condition"] != AssetCondition.DECOMMISSIONED.value]
+    by_category: dict[str, int] = {}
+    by_condition: dict[str, int] = {}
+    for a in assets:
+        by_category[a["category"]] = by_category.get(a["category"], 0) + 1
+        by_condition[a["condition"]] = by_condition.get(a["condition"], 0) + 1
+    return {
+        "total_assets": len(assets),
+        "active_assets": len(active_assets),
+        "decommissioned_count": len(assets) - len(active_assets),
+        "warranty_active_count": sum(
+            1 for a in active_assets if a["warranty_status"] == WarrantyStatus.ACTIVE.value
+        ),
+        "warranty_expiring_count": sum(
+            1 for a in active_assets if a["warranty_status"] == WarrantyStatus.EXPIRING_SOON.value
+        ),
+        "warranty_expired_count": sum(
+            1 for a in active_assets if a["warranty_status"] == WarrantyStatus.EXPIRED.value
+        ),
+        "replacement_candidates": sum(1 for a in active_assets if a["recommend_replace"]),
+        "total_purchase_value": round(sum(float(a["purchase_price"]) for a in active_assets), 2),
+        "total_repair_cost": round(sum(float(a["total_repair_cost"]) for a in assets), 2),
+        "by_category": by_category,
+        "by_condition": by_condition,
+    }
+
