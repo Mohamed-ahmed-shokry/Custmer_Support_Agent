@@ -7,8 +7,9 @@ import secrets
 import sqlite3
 from datetime import UTC
 from enum import StrEnum
+from typing import Any
 
-from api import db_utils
+from api import db_utils, webhooks
 
 
 class AssetCategory(StrEnum):
@@ -233,4 +234,263 @@ def _seed_default_assets(conn: sqlite3.Connection) -> None:
             """,
             (*seed, now, now),
         )
+
+
+def _validate_enum(value: str, enum_cls: type[StrEnum], label: str) -> str:
+    try:
+        return enum_cls(value).value
+    except ValueError as exc:
+        allowed = ", ".join(item.value for item in enum_cls)
+        raise ValueError(f"Invalid {label} '{value}'. Allowed: {allowed}") from exc
+
+
+def _row_to_service_log(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "asset_id": row["asset_id"],
+        "service_date": row["service_date"],
+        "service_type": row["service_type"],
+        "vendor_name": row["vendor_name"],
+        "cost": float(row["cost"] or 0.0),
+        "description": row["description"],
+        "performed_by": row["performed_by"],
+        "created_at": row["created_at"],
+    }
+
+
+def _row_to_asset(
+    row: sqlite3.Row, service_logs: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    purchase_price = float(row["purchase_price"] or 0.0)
+    total_repair_cost = float(row["total_repair_cost"] or 0.0)
+    condition = str(row["condition"])
+    warranty_status = compute_warranty_status(row["warranty_expires_at"])
+    recommend_replace = compute_recommend_replace(condition, purchase_price, total_repair_cost)
+    return {
+        "id": row["id"],
+        "unit_id": row["unit_id"],
+        "name": row["name"],
+        "category": row["category"],
+        "manufacturer": row["manufacturer"],
+        "model_number": row["model_number"],
+        "serial_number": row["serial_number"],
+        "install_date": row["install_date"],
+        "purchase_price": round(purchase_price, 2),
+        "expected_lifespan_years": int(row["expected_lifespan_years"] or 10),
+        "warranty_provider": row["warranty_provider"],
+        "warranty_expires_at": row["warranty_expires_at"],
+        "warranty_status": warranty_status,
+        "condition": condition,
+        "total_repair_cost": round(total_repair_cost, 2),
+        "recommend_replace": recommend_replace,
+        "notes": row["notes"],
+        "decommissioned_at": row["decommissioned_at"],
+        "service_logs": service_logs if service_logs is not None else [],
+        "service_count": len(service_logs) if service_logs is not None else 0,
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
+
+
+def create_asset(  # noqa: PLR0913, PLR0917
+    unit_id: str,
+    name: str,
+    category: str = AssetCategory.OTHER.value,
+    manufacturer: str = "",
+    model_number: str = "",
+    serial_number: str = "",
+    install_date: str | None = None,
+    purchase_price: float = 0.0,
+    expected_lifespan_years: int = 10,
+    warranty_provider: str = "",
+    warranty_expires_at: str | None = None,
+    condition: str = AssetCondition.GOOD.value,
+    notes: str = "",
+) -> dict[str, Any]:
+    """Register a new appliance or capital asset for a unit."""
+    init_assets_tables()
+    if not unit_id or not unit_id.strip():
+        raise ValueError("unit_id is required")
+    if not name or not name.strip():
+        raise ValueError("name is required")
+    if purchase_price < 0:
+        raise ValueError("purchase_price must be non-negative")
+    if expected_lifespan_years <= 0:
+        raise ValueError("expected_lifespan_years must be positive")
+    validated_category = _validate_enum(category, AssetCategory, "category")
+    validated_condition = _validate_enum(condition, AssetCondition, "condition")
+    asset_id = _generate_asset_id()
+    now = _now_iso()
+    with _get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO unit_assets (
+                id, unit_id, name, category, manufacturer, model_number, serial_number,
+                install_date, purchase_price, expected_lifespan_years, warranty_provider,
+                warranty_expires_at, condition, total_repair_cost, notes,
+                decommissioned_at, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0.0, ?, NULL, ?, ?)
+            """,
+            (
+                asset_id,
+                unit_id.strip(),
+                name.strip(),
+                validated_category,
+                manufacturer.strip(),
+                model_number.strip(),
+                serial_number.strip(),
+                install_date.strip() if install_date else None,
+                round(float(purchase_price), 2),
+                int(expected_lifespan_years),
+                warranty_provider.strip(),
+                warranty_expires_at.strip() if warranty_expires_at else None,
+                validated_condition,
+                notes.strip(),
+                now,
+                now,
+            ),
+        )
+        conn.commit()
+    asset = get_asset(asset_id)
+    assert asset is not None
+    webhooks.dispatch_webhook("asset.created", asset)
+    if asset["warranty_status"] == WarrantyStatus.EXPIRING_SOON.value:
+        webhooks.dispatch_webhook("asset.warranty_expiring", asset)
+    if asset["recommend_replace"]:
+        webhooks.dispatch_webhook("asset.flagged_replacement", asset)
+    return asset
+
+
+def get_asset(asset_id: str) -> dict[str, Any] | None:
+    """Fetch a single asset with its service history logs."""
+    init_assets_tables()
+    with _get_conn() as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute("SELECT * FROM unit_assets WHERE id = ?", (asset_id,)).fetchone()
+        if row is None:
+            return None
+        log_rows = conn.execute(
+            "SELECT * FROM asset_service_logs WHERE asset_id = ? "
+            "ORDER BY service_date DESC, created_at DESC",
+            (asset_id,),
+        ).fetchall()
+    return _row_to_asset(row, [_row_to_service_log(r) for r in log_rows])
+
+
+def list_assets(
+    unit_id: str | None = None,
+    category: str | None = None,
+    condition: str | None = None,
+    warranty_status: str | None = None,
+    recommend_replace: bool | None = None,
+) -> list[dict[str, Any]]:
+    """List unit assets with optional filters."""
+    init_assets_tables()
+    clauses: list[str] = []
+    params: list[Any] = []
+    if unit_id:
+        clauses.append("unit_id = ?")
+        params.append(unit_id.strip())
+    if category:
+        validated_cat = _validate_enum(category, AssetCategory, "category")
+        clauses.append("category = ?")
+        params.append(validated_cat)
+    if condition:
+        validated_cond = _validate_enum(condition, AssetCondition, "condition")
+        clauses.append("condition = ?")
+        params.append(validated_cond)
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    with _get_conn() as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            f"SELECT * FROM unit_assets {where} ORDER BY updated_at DESC, created_at DESC",
+            params,
+        ).fetchall()
+        items: list[dict[str, Any]] = []
+        for row in rows:
+            log_rows = conn.execute(
+                "SELECT * FROM asset_service_logs WHERE asset_id = ? "
+                "ORDER BY service_date DESC, created_at DESC",
+                (row["id"],),
+            ).fetchall()
+            asset = _row_to_asset(row, [_row_to_service_log(r) for r in log_rows])
+            if warranty_status and asset["warranty_status"] != warranty_status:
+                continue
+            if recommend_replace is not None and asset["recommend_replace"] != recommend_replace:
+                continue
+            items.append(asset)
+    return items
+
+
+def _normalize_asset_update(key: str, raw_value: Any) -> Any:
+    if key == "category":
+        return _validate_enum(str(raw_value), AssetCategory, "category")
+    if key == "condition":
+        return _validate_enum(str(raw_value), AssetCondition, "condition")
+    if key == "purchase_price":
+        if float(raw_value) < 0:
+            raise ValueError("purchase_price must be non-negative")
+        return round(float(raw_value), 2)
+    if key == "expected_lifespan_years":
+        if int(raw_value) <= 0:
+            raise ValueError("expected_lifespan_years must be positive")
+        return int(raw_value)
+    return raw_value.strip() if isinstance(raw_value, str) else raw_value
+
+
+def update_asset(asset_id: str, **updates: Any) -> dict[str, Any] | None:
+    """Partially update an asset record and emit webhook events if status changes."""
+    init_assets_tables()
+    existing = get_asset(asset_id)
+    if existing is None:
+        return None
+    allowed_fields = {
+        "name",
+        "category",
+        "manufacturer",
+        "model_number",
+        "serial_number",
+        "install_date",
+        "purchase_price",
+        "expected_lifespan_years",
+        "warranty_provider",
+        "warranty_expires_at",
+        "condition",
+        "notes",
+    }
+    sets: list[str] = []
+    params: list[Any] = []
+    for key, raw_value in updates.items():
+        if key not in allowed_fields or raw_value is None:
+            continue
+        sets.append(f"{key} = ?")
+        params.append(_normalize_asset_update(key, raw_value))
+    if not sets:
+        return existing
+    sets.append("updated_at = ?")
+    params.append(_now_iso())
+    params.append(asset_id)
+    with _get_conn() as conn:
+        conn.execute(f"UPDATE unit_assets SET {', '.join(sets)} WHERE id = ?", params)
+        conn.commit()
+    updated = get_asset(asset_id)
+    assert updated is not None
+    webhooks.dispatch_webhook("asset.updated", updated)
+    if updated["recommend_replace"] and not existing["recommend_replace"]:
+        webhooks.dispatch_webhook("asset.flagged_replacement", updated)
+    if (
+        updated["warranty_status"] == WarrantyStatus.EXPIRING_SOON.value
+        and existing["warranty_status"] != WarrantyStatus.EXPIRING_SOON.value
+    ):
+        webhooks.dispatch_webhook("asset.warranty_expiring", updated)
+    return updated
+
+
+def delete_asset(asset_id: str) -> bool:
+    """Delete an asset and its cascaded service logs."""
+    init_assets_tables()
+    with _get_conn() as conn:
+        cursor = conn.execute("DELETE FROM unit_assets WHERE id = ?", (asset_id,))
+        conn.commit()
+        return cursor.rowcount > 0
 
