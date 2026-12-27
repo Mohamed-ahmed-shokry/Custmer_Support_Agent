@@ -4687,3 +4687,76 @@ def test_unit_turnovers_client_api_utils_errors(monkeypatch):
     assert api_utils.mark_turnover_occupied_api("trn_1") is None
     assert api_utils.get_unit_turnovers_summary_api("unit_101") is None
     assert api_utils.session_submit_turnover_api("s1", {}) is None
+
+
+def test_assets_client_api_utils_happy_paths(monkeypatch):
+    """Verify happy-path responses across all appliance & asset warranty API helpers."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(api_utils, "st", fake_st)
+
+    class AssetRouter:
+        def get(self, url, **kwargs):
+            if url.endswith("/assets/metrics"):
+                return FakeResponse(200, {"total_assets": 3})
+            if url.endswith("/assets/summary"):
+                return FakeResponse(200, {"active_assets": 2})
+            return FakeResponse(200, {"assets": [{"id": "ast_1"}], "total": 1})
+
+        def post(self, url, **kwargs):
+            if url.endswith("/assets"):
+                return FakeResponse(201, {"id": "ast_new"})
+            if url.endswith("/service-logs"):
+                return FakeResponse(201, {"id": "ast_1", "service_count": 1})
+            if url.endswith("/decommission"):
+                return FakeResponse(200, {"id": "ast_1", "condition": "decommissioned"})
+            if url.endswith("/assets/submit"):
+                return FakeResponse(201, {"id": "ast_sess"})
+            return FakeResponse(400, {"detail": "Bad request"})
+
+        def patch(self, url, **kwargs):
+            return FakeResponse(200, {"id": "ast_1", "condition": "needs_repair"})
+
+        def delete(self, url, **kwargs):
+            return FakeResponse(200, {"deleted": True, "id": "ast_1"})
+
+    monkeypatch.setattr(api_utils, "requests", AssetRouter())
+
+    expected_total = 3
+    expected_active = 2
+    assert api_utils.get_asset_metrics_api()["total_assets"] == expected_total
+    assert (
+        api_utils.list_assets_api(
+            unit_id="unit_4b",
+            category="hvac",
+            condition="good",
+            warranty_status="active",
+            recommend_replace=False,
+        )["total"]
+        == 1
+    )
+    assert api_utils.create_asset_api({"unit_id": "unit_4b", "name": "HVAC"})["id"] == "ast_new"
+    assert api_utils.update_asset_api("ast_1", {"condition": "needs_repair"})["condition"] == (
+        "needs_repair"
+    )
+    assert api_utils.delete_asset_api("ast_1")["deleted"] is True
+    assert api_utils.log_asset_service_api("ast_1", {"cost": 100.0})["service_count"] == 1
+    assert api_utils.decommission_asset_api("ast_1")["condition"] == "decommissioned"
+    assert api_utils.get_unit_assets_summary_api("unit_4b")["active_assets"] == expected_active
+    assert api_utils.session_submit_asset_api("s1", {"name": "Microwave"})["id"] == "ast_sess"
+
+
+def test_assets_client_api_utils_errors(monkeypatch):
+    """Verify error handling and network exceptions in asset API helpers."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(api_utils, "st", fake_st)
+    monkeypatch.setattr(api_utils, "requests", BoomRequests())
+
+    assert api_utils.get_asset_metrics_api() is None
+    assert api_utils.list_assets_api() is None
+    assert api_utils.create_asset_api({}) is None
+    assert api_utils.update_asset_api("ast_1", {}) is None
+    assert api_utils.delete_asset_api("ast_1") is None
+    assert api_utils.log_asset_service_api("ast_1", {}) is None
+    assert api_utils.decommission_asset_api("ast_1") is None
+    assert api_utils.get_unit_assets_summary_api("unit_4b") is None
+    assert api_utils.session_submit_asset_api("s1", {}) is None
