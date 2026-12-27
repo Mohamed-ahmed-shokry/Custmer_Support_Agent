@@ -13,7 +13,7 @@ Deliver an end-to-end Appliance & Asset Warranty Registry, Lifecycle Tracking & 
   - Endpoints for `/assets/*`, `/units/{id}/assets/summary`, and `/sessions/{id}/assets/submit`.
 - [x] **AC4: Conversational RAG Grounding & Prompt Macros (`api/tenant_context.py`)**
   - Context block `[UNIT APPLIANCES & WARRANTIES]` and 5 macro variables (`{asset_count}`, `{asset_warranty_active_count}`, `{asset_warranty_expiring_count}`, `{asset_needs_attention_count}`, `{asset_latest_warranty_expiry}`).
-- [ ] **AC5: Streamlit API Client Helpers (`app/api_utils.py`)**
+- [x] **AC5: Streamlit API Client Helpers (`app/api_utils.py`)**
   - Typed client API wrappers for all asset endpoints.
 - [ ] **AC6: Streamlit UI Operations Board & Session Widget (`app/sidebar.py`)**
   - 3-tab `🔧 Assets & Warranties` sidebar expander and 1-click session quick-log widget.
@@ -31,7 +31,7 @@ Deliver an end-to-end Appliance & Asset Warranty Registry, Lifecycle Tracking & 
 - [x] Task 3: Register `asset.*` webhook events in `api/db_utils.py` and add Pydantic schemas in `api/pydantic_models.py` with tests.
 - [x] Task 4: Implement FastAPI endpoints and 1-click session submission in `api/main.py` with route integration tests.
 - [x] Task 5: Implement RAG prompt grounding and macro variables in `api/tenant_context.py` with tests.
-- [ ] Task 6: Implement Streamlit client API helpers in `app/api_utils.py` with tests.
+- [x] Task 6: Implement Streamlit client API helpers in `app/api_utils.py` with tests.
 - [ ] Task 7: Implement Streamlit UI operations board and session widget in `app/sidebar.py` with UI tests.
 - [ ] Task 8: Version bump to `0.61.0` and update documentation.
 - [ ] Task 9: Final self-review, local CI-parity verification, remote CI green check, and Draft PR delivery.
