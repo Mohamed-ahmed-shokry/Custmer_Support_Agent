@@ -494,3 +494,73 @@ def delete_asset(asset_id: str) -> bool:
         conn.commit()
         return cursor.rowcount > 0
 
+
+def log_asset_service(  # noqa: PLR0913, PLR0917
+    asset_id: str,
+    service_date: str | None = None,
+    service_type: str = "repair",
+    vendor_name: str = "",
+    cost: float = 0.0,
+    description: str = "",
+    performed_by: str = "",
+    new_condition: str | None = None,
+) -> dict[str, Any] | None:
+    """Record a service/repair log on an asset, roll up repair spend, and emit webhooks."""
+    init_assets_tables()
+    existing = get_asset(asset_id)
+    if existing is None:
+        return None
+    if cost < 0:
+        raise ValueError("cost must be non-negative")
+    validated_condition = (
+        _validate_enum(new_condition, AssetCondition, "condition") if new_condition else None
+    )
+    service_id = _generate_service_id()
+    resolved_date = (service_date or _today().isoformat()).strip()
+    now = _now_iso()
+    with _get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO asset_service_logs (
+                id, asset_id, service_date, service_type, vendor_name,
+                cost, description, performed_by, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                service_id,
+                asset_id,
+                resolved_date,
+                service_type.strip() or "repair",
+                vendor_name.strip(),
+                round(float(cost), 2),
+                description.strip(),
+                performed_by.strip(),
+                now,
+            ),
+        )
+        total_cost = conn.execute(
+            "SELECT COALESCE(SUM(cost), 0.0) FROM asset_service_logs WHERE asset_id = ?",
+            (asset_id,),
+        ).fetchone()[0]
+        if validated_condition:
+            conn.execute(
+                "UPDATE unit_assets SET total_repair_cost = ?, condition = ?, updated_at = ? "
+                "WHERE id = ?",
+                (round(float(total_cost), 2), validated_condition, now, asset_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE unit_assets SET total_repair_cost = ?, updated_at = ? WHERE id = ?",
+                (round(float(total_cost), 2), now, asset_id),
+            )
+        conn.commit()
+    updated = get_asset(asset_id)
+    assert updated is not None
+    webhooks.dispatch_webhook(
+        "asset.service_logged",
+        {"asset_id": asset_id, "service_id": service_id, "cost": round(float(cost), 2)},
+    )
+    if updated["recommend_replace"] and not existing["recommend_replace"]:
+        webhooks.dispatch_webhook("asset.flagged_replacement", updated)
+    return updated
+
