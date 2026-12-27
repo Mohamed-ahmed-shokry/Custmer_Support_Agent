@@ -31,6 +31,7 @@ from app.api_utils import (
     create_access_credential_api,
     create_accommodation_request_api,
     create_announcement_api,
+    create_asset_api,
     create_billing_transaction,
     create_deposit_api,
     create_eviction_case_api,
@@ -69,6 +70,7 @@ from app.api_utils import (
     decide_accommodation_request_api,
     decide_owner_approval_api,
     decide_rental_application_api,
+    decommission_asset_api,
     default_payment_plan_api,
     delete_announcement_api,
     delete_billing_transaction,
@@ -101,6 +103,7 @@ from app.api_utils import (
     get_agent_workload_analytics,
     get_amenity_metrics_api,
     get_announcements_metrics_api,
+    get_asset_metrics_api,
     get_billing_metrics,
     get_business_hours_status,
     get_collection_analytics,
@@ -149,6 +152,7 @@ from app.api_utils import (
     get_tenant_utilities_summary_api,
     get_transfer_metrics_api,
     get_turnover_metrics_api,
+    get_unit_assets_summary_api,
     get_unit_insurance_summary_api,
     get_unit_leasing_summary_api,
     get_unit_owner_approvals_summary_api,
@@ -166,6 +170,7 @@ from app.api_utils import (
     list_accommodation_requests_api,
     list_amenities_api,
     list_announcements_api,
+    list_assets_api,
     list_billing_transactions,
     list_collections,
     list_concierge_requests_api,
@@ -233,6 +238,7 @@ from app.api_utils import (
     list_webhooks,
     list_work_order_dispatches,
     list_work_orders,
+    log_asset_service_api,
     mark_turnover_occupied_api,
     offer_transfer_unit_api,
     open_deposit_dispute_api,
@@ -292,6 +298,7 @@ from app.api_utils import (
     session_serve_notice_api,
     session_submit_accommodation_api,
     session_submit_application_api,
+    session_submit_asset_api,
     session_submit_insurance_api,
     session_submit_sublet_api,
     session_submit_transfer_api,
@@ -1258,6 +1265,7 @@ def _render_linked_tenant_details(selected, tenant, unit):  # noqa: PLR0915
     _render_session_accommodation_widget(selected, tenant)
     _render_session_transfer_widget(selected, tenant)
     _render_session_turnover_widget(selected, tenant)
+    _render_session_asset_widget(selected, tenant)
     _render_session_work_order_dispatch(selected)
 
     if st.sidebar.button("Unlink Resident", key=f"btn_unlink_tenant_{selected}"):
@@ -7050,6 +7058,7 @@ def display_sidebar():
     _render_accommodations_board()
     _render_transfers_board()
     _render_turnovers_board()
+    _render_assets_board()
     _render_knowledge_studio()
     _render_ops_metrics()
 
@@ -8649,3 +8658,148 @@ def _render_turnovers_board() -> None:
             _render_turnovers_new_tab()
         with tab3:
             _render_turnovers_kpis_tab()
+
+
+def _render_session_asset_widget(session_id: str, tenant: dict[str, Any]) -> None:
+    """Render 1-click appliance/asset warranty widget for an active support session."""
+    unit_id = str(tenant.get("unit_id") or "")
+    if not unit_id:
+        return
+    with st.expander("🔧 Quick Asset / Warranty Log"):
+        summary = get_unit_assets_summary_api(unit_id)
+        if summary:
+            st.caption(
+                f"Active: {summary.get('active_assets', 0)} | "
+                f"Expiring Soon: {summary.get('warranty_expiring_count', 0)} | "
+                f"Replace Flagged: {summary.get('replacement_candidates', 0)}"
+            )
+        name = st.text_input("Appliance Name", value="", key=f"txt_ast_name_{session_id}")
+        category = st.selectbox(
+            "Category",
+            [
+                "hvac",
+                "refrigerator",
+                "washer_dryer",
+                "dishwasher",
+                "water_heater",
+                "oven_range",
+                "microwave",
+                "garbage_disposal",
+                "smart_thermostat",
+                "other",
+            ],
+            key=f"sel_ast_cat_{session_id}",
+        )
+        notes = st.text_input("Issue / Notes", value="", key=f"txt_ast_notes_{session_id}")
+        if st.button("Register Asset Issue", key=f"btn_ast_sess_{session_id}") and name.strip():
+            created = session_submit_asset_api(
+                session_id,
+                {
+                    "unit_id": unit_id,
+                    "name": name.strip(),
+                    "category": category,
+                    "condition": "needs_repair",
+                    "notes": notes.strip(),
+                },
+            )
+            if created:
+                st.success(f"Registered asset {created.get('id', '')} for {unit_id}.")
+
+
+def _render_assets_registry_tab() -> None:
+    """Render registered appliances & assets with quick service-log and decommission actions."""
+    data = list_assets_api()
+    if not data:
+        st.caption("No asset records available.")
+        return
+    items = data.get("assets") or []
+    if not items:
+        st.caption("No unit assets registered yet.")
+        return
+    for item in items:
+        aid = str(item.get("id", ""))
+        badge = "⚠️ Replace" if item.get("recommend_replace") else item.get("warranty_status", "")
+        st.markdown(
+            f"**{item.get('name')}** ({item.get('unit_id')}) — "
+            f"`{item.get('condition')}` | `{badge}`"
+        )
+        c1, c2 = st.columns(2)
+        with c1:
+            if st.button("Log $100 Check", key=f"btn_ast_srv_{aid}"):
+                log_asset_service_api(
+                    aid,
+                    {
+                        "service_type": "inspection",
+                        "cost": 100.0,
+                        "description": "Quick sidebar inspection log",
+                    },
+                )
+        with c2:
+            if item.get("condition") != "decommissioned" and st.button(
+                "Decommission", key=f"btn_ast_dec_{aid}"
+            ):
+                decommission_asset_api(aid, {"reason": "Decommissioned via sidebar"})
+
+
+def _render_assets_new_tab() -> None:
+    """Render form to register a new unit appliance or capital asset."""
+    unit_id = st.text_input("Unit ID", value="unit_4b", key="txt_ast_new_unit")
+    name = st.text_input("Asset Name", value="", key="txt_ast_new_name")
+    category = st.selectbox(
+        "Category",
+        [
+            "hvac",
+            "refrigerator",
+            "washer_dryer",
+            "dishwasher",
+            "water_heater",
+            "oven_range",
+            "microwave",
+            "garbage_disposal",
+            "smart_thermostat",
+            "other",
+        ],
+        key="sel_ast_new_cat",
+    )
+    purchase_price = st.number_input(
+        "Purchase Price ($)", min_value=0.0, value=0.0, key="num_ast_new_price"
+    )
+    warranty_exp = st.text_input(
+        "Warranty Expiry (YYYY-MM-DD)", value="", key="txt_ast_new_exp"
+    )
+    if st.button("Add Asset", key="btn_ast_new_add") and unit_id.strip() and name.strip():
+        created = create_asset_api(
+            {
+                "unit_id": unit_id.strip(),
+                "name": name.strip(),
+                "category": category,
+                "purchase_price": float(purchase_price),
+                "warranty_expires_at": warranty_exp.strip() or None,
+            }
+        )
+        if created:
+            st.success(f"Created asset {created.get('id', '')}.")
+
+
+def _render_assets_kpis_tab() -> None:
+    """Render portfolio-wide appliance & warranty KPIs."""
+    metrics = get_asset_metrics_api()
+    if not metrics:
+        st.caption("Metrics unavailable.")
+        return
+    st.metric("Active Assets", metrics.get("active_assets", 0))
+    st.metric("Warranties Expiring Soon", metrics.get("warranty_expiring_count", 0))
+    st.metric("Replacement Candidates", metrics.get("replacement_candidates", 0))
+    st.metric("Total Repair Spend ($)", f"{float(metrics.get('total_repair_cost', 0.0)):.2f}")
+
+
+def _render_assets_board() -> None:
+    """Render sidebar expander for Appliance & Asset Warranty Registry."""
+    with st.expander("🔧 Assets & Warranties"):
+        tab1, tab2, tab3 = st.tabs(["Asset Registry", "Add Asset", "Warranty KPIs"])
+        with tab1:
+            _render_assets_registry_tab()
+        with tab2:
+            _render_assets_new_tab()
+        with tab3:
+            _render_assets_kpis_tab()
