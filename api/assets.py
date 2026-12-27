@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import datetime
 import secrets
+import sqlite3
 from datetime import UTC
 from enum import StrEnum
+
+from api import db_utils
 
 
 class AssetCategory(StrEnum):
@@ -94,3 +97,140 @@ def compute_recommend_replace(
     return bool(
         purchase_price > 0 and total_repair_cost >= purchase_price * REPLACEMENT_COST_RATIO
     )
+
+
+def _get_conn() -> sqlite3.Connection:
+    conn = db_utils.get_db_connection()
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+def init_assets_tables() -> None:
+    """Create unit_assets and asset_service_logs tables, indexes, and deterministic seeds."""
+    with _get_conn() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS unit_assets (
+                id TEXT PRIMARY KEY,
+                unit_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT 'other',
+                manufacturer TEXT NOT NULL DEFAULT '',
+                model_number TEXT NOT NULL DEFAULT '',
+                serial_number TEXT NOT NULL DEFAULT '',
+                install_date TEXT,
+                purchase_price REAL NOT NULL DEFAULT 0.0,
+                expected_lifespan_years INTEGER NOT NULL DEFAULT 10,
+                warranty_provider TEXT NOT NULL DEFAULT '',
+                warranty_expires_at TEXT,
+                condition TEXT NOT NULL DEFAULT 'good',
+                total_repair_cost REAL NOT NULL DEFAULT 0.0,
+                notes TEXT NOT NULL DEFAULT '',
+                decommissioned_at TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS asset_service_logs (
+                id TEXT PRIMARY KEY,
+                asset_id TEXT NOT NULL,
+                service_date TEXT NOT NULL,
+                service_type TEXT NOT NULL DEFAULT 'repair',
+                vendor_name TEXT NOT NULL DEFAULT '',
+                cost REAL NOT NULL DEFAULT 0.0,
+                description TEXT NOT NULL DEFAULT '',
+                performed_by TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (asset_id) REFERENCES unit_assets (id) ON DELETE CASCADE
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_unit_assets_unit ON unit_assets(unit_id)")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_unit_assets_category ON unit_assets(category)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_unit_assets_condition ON unit_assets(condition)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_asset_service_logs_asset "
+            "ON asset_service_logs(asset_id)"
+        )
+        _seed_default_assets(conn)
+        conn.commit()
+
+
+def _seed_default_assets(conn: sqlite3.Connection) -> None:
+    count = conn.execute("SELECT COUNT(*) FROM unit_assets").fetchone()[0]
+    if count >= MIN_SEEDED_ASSETS:
+        return
+    now = _now_iso()
+    seeds = [
+        (
+            "ast_seed_hvac_4b",
+            "unit_4b",
+            "Central HVAC Heat Pump",
+            AssetCategory.HVAC.value,
+            "Carrier",
+            "25VNA8",
+            "CAR-4B-8812",
+            _date_offset_str(-700),
+            4800.0,
+            15,
+            "Carrier ComfortShield",
+            _date_offset_str(20),
+            AssetCondition.GOOD.value,
+            320.0,
+            "Annual filter service completed; warranty expiring soon.",
+        ),
+        (
+            "ast_seed_fridge_4b",
+            "unit_4b",
+            "Stainless French-Door Refrigerator",
+            AssetCategory.REFRIGERATOR.value,
+            "Whirlpool",
+            "WRF535SWHZ",
+            "WHP-4B-3304",
+            _date_offset_str(-365),
+            1650.0,
+            12,
+            "Whirlpool Extended Care",
+            _date_offset_str(365),
+            AssetCondition.EXCELLENT.value,
+            0.0,
+            "Covered under active extended warranty.",
+        ),
+        (
+            "ast_seed_washer_2a",
+            "unit_2a",
+            "Stacked Washer/Dryer Unit",
+            AssetCategory.WASHER_DRYER.value,
+            "LG",
+            "WKEX200HBA",
+            "LGE-2A-1190",
+            _date_offset_str(-1900),
+            1200.0,
+            10,
+            "LG Care+",
+            _date_offset_str(-90),
+            AssetCondition.NEEDS_REPAIR.value,
+            680.0,
+            "Drain pump replaced twice; replacement recommended.",
+        ),
+    ]
+    for seed in seeds:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO unit_assets (
+                id, unit_id, name, category, manufacturer, model_number, serial_number,
+                install_date, purchase_price, expected_lifespan_years, warranty_provider,
+                warranty_expires_at, condition, total_repair_cost, notes,
+                decommissioned_at, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+            """,
+            (*seed, now, now),
+        )
+
