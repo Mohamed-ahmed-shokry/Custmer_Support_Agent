@@ -393,6 +393,12 @@ VALID_WEBHOOK_EVENTS = {
     "turnover.qc_failed",
     "turnover.rent_ready",
     "turnover.overdue",
+    "asset.created",
+    "asset.updated",
+    "asset.service_logged",
+    "asset.warranty_expiring",
+    "asset.flagged_replacement",
+    "asset.decommissioned",
 }
 
 _CREATE_KNOWLEDGE_GAPS_TABLE = (
