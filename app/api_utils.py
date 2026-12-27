@@ -7978,3 +7978,52 @@ def delete_asset_api(asset_id: str) -> dict[str, Any] | None:
         f"Failed to delete asset '{asset_id}'",
         "deleting unit asset",
     )
+
+
+def log_asset_service_api(asset_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+    """Record a repair or maintenance service log on an asset."""
+    return _asset_call(
+        "post",
+        f"/assets/{asset_id}/service-logs",
+        HTTP_CREATED,
+        f"Failed to log service for asset '{asset_id}'",
+        "logging asset service record",
+        json=payload,
+    )
+
+
+def decommission_asset_api(
+    asset_id: str, payload: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
+    """Mark an asset as decommissioned."""
+    return _asset_call(
+        "post",
+        f"/assets/{asset_id}/decommission",
+        HTTP_OK,
+        f"Failed to decommission asset '{asset_id}'",
+        "decommissioning unit asset",
+        json=payload or {},
+    )
+
+
+def get_unit_assets_summary_api(unit_id: str) -> dict[str, Any] | None:
+    """Fetch unit-scoped appliance & warranty readiness summary."""
+    return _asset_call(
+        "get",
+        f"/units/{unit_id}/assets/summary",
+        HTTP_OK,
+        f"Failed to fetch asset summary for unit '{unit_id}'",
+        "fetching unit asset summary",
+    )
+
+
+def session_submit_asset_api(session_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+    """1-click appliance/asset registration directly from an active session."""
+    return _asset_call(
+        "post",
+        f"/sessions/{session_id}/assets/submit",
+        HTTP_CREATED,
+        f"Failed to register asset for session '{session_id}'",
+        "registering unit asset from session",
+        json=payload,
+    )
