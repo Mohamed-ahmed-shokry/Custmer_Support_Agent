@@ -5,7 +5,7 @@ Deliver an end-to-end Appliance & Asset Warranty Registry, Lifecycle Tracking & 
 
 ## Acceptance Criteria Status
 
-- [ ] **AC1: Core Engine & SQLite Schema (`api/assets.py`)**
+- [x] **AC1: Core Engine & SQLite Schema (`api/assets.py`)**
   - Tables `unit_assets` and `asset_service_logs` with indexes, foreign keys, enums, deterministic seeds, CRUD, service logs, cost rollups, replacement recommendation flag, decommission/replace, summaries, and KPIs.
 - [ ] **AC2: Pydantic Validation Schemas & Webhook Events (`api/pydantic_models.py`, `api/db_utils.py`)**
   - 12 request/response models and 6 `asset.*` webhook events registered.
@@ -27,7 +27,7 @@ Deliver an end-to-end Appliance & Asset Warranty Registry, Lifecycle Tracking & 
 ## Micro-Task Execution Checklist
 
 - [x] Task 1: Define v0.61.0 phase scope in `ROADMAP.md` and `docs/PROGRESS.md`.
-- [ ] Task 2: Implement `api/assets.py` with unit tests.
+- [x] Task 2: Implement `api/assets.py` with unit tests.
 - [ ] Task 3: Register `asset.*` webhook events in `api/db_utils.py` and add Pydantic schemas in `api/pydantic_models.py` with tests.
 - [ ] Task 4: Implement FastAPI endpoints and 1-click session submission in `api/main.py` with route integration tests.
 - [ ] Task 5: Implement RAG prompt grounding and macro variables in `api/tenant_context.py` with tests.
