@@ -19,7 +19,7 @@ Deliver an end-to-end Appliance & Asset Warranty Registry, Lifecycle Tracking & 
   - 3-tab `🔧 Assets & Warranties` sidebar expander and 1-click session quick-log widget.
 - [x] **AC7: Automated Unit & Integration Tests (`tests/`)**
   - Full test coverage across engine, models, routes, RAG context, API client, and UI with >= 80% total coverage.
-- [ ] **AC8: Version Bump & Documentation Updates**
+- [x] **AC8: Version Bump & Documentation Updates**
   - Version bumped to `0.61.0` in `pyproject.toml` and `api/settings.py`; docs updated in `docs/API.md`, `README.md`, `ROADMAP.md`, and `docs/PROGRESS.md`.
 - [ ] **AC9: 100% Green CI Parity & Remote Actions Pass**
   - Ruff, mypy, secret scan, pytest coverage, and remote GitHub Actions CI green on `HEAD`.
@@ -33,7 +33,7 @@ Deliver an end-to-end Appliance & Asset Warranty Registry, Lifecycle Tracking & 
 - [x] Task 5: Implement RAG prompt grounding and macro variables in `api/tenant_context.py` with tests.
 - [x] Task 6: Implement Streamlit client API helpers in `app/api_utils.py` with tests.
 - [x] Task 7: Implement Streamlit UI operations board and session widget in `app/sidebar.py` with UI tests.
-- [ ] Task 8: Version bump to `0.61.0` and update documentation.
+- [x] Task 8: Version bump to `0.61.0` and update documentation.
 - [ ] Task 9: Final self-review, local CI-parity verification, remote CI green check, and Draft PR delivery.
 
 ## Decision Log
