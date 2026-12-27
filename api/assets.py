@@ -7,7 +7,7 @@ import secrets
 import sqlite3
 from datetime import UTC
 from enum import StrEnum
-from typing import Any
+from typing import Any, cast
 
 from api import db_utils, webhooks
 
@@ -101,7 +101,7 @@ def compute_recommend_replace(
 
 
 def _get_conn() -> sqlite3.Connection:
-    conn = db_utils.get_db_connection()
+    conn = cast(sqlite3.Connection, db_utils.get_db_connection())
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
 
