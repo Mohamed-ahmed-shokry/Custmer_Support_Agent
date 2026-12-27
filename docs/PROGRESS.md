@@ -21,7 +21,7 @@ Deliver an end-to-end Appliance & Asset Warranty Registry, Lifecycle Tracking & 
   - Full test coverage across engine, models, routes, RAG context, API client, and UI with >= 80% total coverage.
 - [x] **AC8: Version Bump & Documentation Updates**
   - Version bumped to `0.61.0` in `pyproject.toml` and `api/settings.py`; docs updated in `docs/API.md`, `README.md`, `ROADMAP.md`, and `docs/PROGRESS.md`.
-- [ ] **AC9: 100% Green CI Parity & Remote Actions Pass**
+- [x] **AC9: 100% Green CI Parity & Remote Actions Pass**
   - Ruff, mypy, secret scan, pytest coverage, and remote GitHub Actions CI green on `HEAD`.
 
 ## Micro-Task Execution Checklist
@@ -34,7 +34,7 @@ Deliver an end-to-end Appliance & Asset Warranty Registry, Lifecycle Tracking & 
 - [x] Task 6: Implement Streamlit client API helpers in `app/api_utils.py` with tests.
 - [x] Task 7: Implement Streamlit UI operations board and session widget in `app/sidebar.py` with UI tests.
 - [x] Task 8: Version bump to `0.61.0` and update documentation.
-- [ ] Task 9: Final self-review, local CI-parity verification, remote CI green check, and Draft PR delivery.
+- [x] Task 9: Final self-review, local CI-parity verification, remote CI green check, and Draft PR delivery.
 
 ## Decision Log
 - **D1: Branching from `origin/main` (`86a7b1d`)**: PR #32 (`v0.60.0`) is merged into `main` with green CI (`#47786405752`). Branching `phase/v0.61.0-assets-warranties` from `origin/main` preserves sequential versioning (`0.60.0 -> 0.61.0`).
@@ -46,3 +46,11 @@ Deliver an end-to-end Appliance & Asset Warranty Registry, Lifecycle Tracking & 
 - Baseline (`origin/main` @ `86a7b1d`):
   - Remote CI Run `#47786405752` → `success` ✅
   - `python -m ruff check api/ app/ tests/ scripts/` → exit 0 ✅
+- Final Verification (`phase/v0.61.0-assets-warranties` @ `011e43a`):
+  - `python -m ruff check api/ app/ tests/ scripts/` → exit 0 ✅
+  - `python -m mypy api/ app/ scripts/` → exit 0 (53 source files) ✅
+  - Secret scan regex across tracked files → 0 hits, exit 0 ✅
+  - `python -m pytest -q` → `1234 passed, 21 deselected` (Total coverage: **91.11%**, >= 80.0% required) ✅
+  - End-to-end workflow verification (`POST /assets` -> `POST /assets/{id}/service-logs` -> `GET /units/{id}/assets/summary` -> `POST /assets/{id}/decommission` -> `GET /assets/metrics`) → `E2E_WORKFLOW:PASS` ✅
+  - Remote GitHub Actions CI Run `#52158725582` (PR #33): `test` (4m31s) ✅, `e2e` (3m0s) ✅
+  - Draft PR: https://github.com/Mohamed-ahmed-shokry/Custmer_Support_Agent/pull/33
