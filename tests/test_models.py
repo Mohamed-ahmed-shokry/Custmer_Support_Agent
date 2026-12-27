@@ -1,6 +1,7 @@
 from datetime import datetime
 
 import pytest
+from api import db_utils
 from api.pydantic_models import (
     DEFAULT_MODEL,
     AccessControlMetricsResponse,
@@ -30,6 +31,14 @@ from api.pydantic_models import (
     AnnouncementAcknowledgmentListResponse,
     AnnouncementAcknowledgmentResponse,
     AnnouncementsMetricsResponse,
+    AssetCreateRequest,
+    AssetDecommissionRequest,
+    AssetItem,
+    AssetListResponse,
+    AssetMetricsResponse,
+    AssetServiceLogCreateRequest,
+    AssetServiceLogItem,
+    AssetUpdateRequest,
     AutoAssignRequest,
     BillingMetricsResponse,
     BillingTransactionCreateRequest,
@@ -231,6 +240,7 @@ from api.pydantic_models import (
     SecurityDepositItem,
     SessionAcknowledgeAlertRequest,
     SessionAddDepositDeductionRequest,
+    SessionAssetSubmitRequest,
     SessionAssignmentHistoryResponse,
     SessionAssignmentRecord,
     SessionAssignmentRequest,
@@ -325,6 +335,7 @@ from api.pydantic_models import (
     UnauthorizedRentalReportRequest,
     UnauthorizedRentalResponse,
     UnauthorizedRentalUpdateRequest,
+    UnitAssetsSummaryResponse,
     UnitCreateRequest,
     UnitInsuranceSummaryResponse,
     UnitItem,
@@ -4069,3 +4080,65 @@ def test_unit_turnover_models_v060() -> None:
 
     s_req = SessionSubmitTurnoverRequest(turnover_reason="unit_transfer")
     assert s_req.turnover_reason == "unit_transfer"
+
+
+def test_asset_models_and_webhooks_v061() -> None:
+    expected_price = 1250.0
+    expected_cost = 210.0
+
+    c_req = AssetCreateRequest(
+        unit_id="unit_4b",
+        name="Dishwasher",
+        category="dishwasher",
+        purchase_price=expected_price,
+    )
+    assert c_req.expected_lifespan_years == 10  # noqa: PLR2004
+
+    u_req = AssetUpdateRequest(condition="needs_repair", notes="Noisy pump")
+    assert u_req.condition == "needs_repair"
+
+    s_log_req = AssetServiceLogCreateRequest(cost=expected_cost, description="Pump swap")
+    assert s_log_req.cost == expected_cost
+
+    d_req = AssetDecommissionRequest(reason="End of useful life")
+    assert d_req.reason == "End of useful life"
+
+    sub_req = SessionAssetSubmitRequest(name="Microwave", category="microwave")
+    assert sub_req.condition == "needs_repair"
+
+    log_item = AssetServiceLogItem(
+        id="srv_1",
+        asset_id="ast_1",
+        service_date="2026-12-01",
+        cost=expected_cost,
+        created_at="2026-12-01T00:00:00Z",
+    )
+    item = AssetItem(
+        id="ast_1",
+        unit_id="unit_4b",
+        name="Dishwasher",
+        category="dishwasher",
+        purchase_price=expected_price,
+        service_logs=[log_item],
+        service_count=1,
+        created_at="2026-12-01T00:00:00Z",
+        updated_at="2026-12-01T00:00:00Z",
+    )
+    listing = AssetListResponse(assets=[item], total=1)
+    assert listing.total == 1
+
+    summary = UnitAssetsSummaryResponse(unit_id="unit_4b", total_assets=1, active_assets=1)
+    assert summary.total_assets == 1
+
+    metrics = AssetMetricsResponse(total_assets=1, total_repair_cost=expected_cost)
+    assert metrics.total_repair_cost == expected_cost
+
+    for ev in (
+        "asset.created",
+        "asset.updated",
+        "asset.service_logged",
+        "asset.warranty_expiring",
+        "asset.flagged_replacement",
+        "asset.decommissioned",
+    ):
+        assert ev in db_utils.VALID_WEBHOOK_EVENTS
