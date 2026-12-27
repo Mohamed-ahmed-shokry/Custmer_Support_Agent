@@ -6070,3 +6070,69 @@ def test_session_turnover_widget_ui(monkeypatch):
     tenant = {"id": "tenant_1", "first_name": "Sarah", "unit_id": "unit_101"}
     sidebar._render_session_turnover_widget("sess_trn_ui", tenant)
     assert fake_st.errors == []
+
+
+def test_assets_board_ui(monkeypatch):
+    """Verify rendering of Assets & Warranties sidebar board across all 3 tabs."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(sidebar, "st", fake_st)
+
+    monkeypatch.setattr(
+        sidebar,
+        "list_assets_api",
+        lambda **kwargs: {
+            "assets": [
+                {
+                    "id": "ast_1",
+                    "unit_id": "unit_4b",
+                    "name": "HVAC Pump",
+                    "condition": "good",
+                    "warranty_status": "expiring_soon",
+                    "recommend_replace": False,
+                },
+                {
+                    "id": "ast_2",
+                    "unit_id": "unit_2a",
+                    "name": "Washer/Dryer",
+                    "condition": "needs_repair",
+                    "warranty_status": "expired",
+                    "recommend_replace": True,
+                },
+            ],
+            "total": 2,
+        },
+    )
+    monkeypatch.setattr(
+        sidebar,
+        "get_asset_metrics_api",
+        lambda: {
+            "active_assets": 2,
+            "warranty_expiring_count": 1,
+            "replacement_candidates": 1,
+            "total_repair_cost": 1000.0,
+        },
+    )
+
+    sidebar._render_assets_board()
+    assert fake_st.errors == []
+
+
+def test_session_asset_widget_ui(monkeypatch):
+    """Verify rendering of 1-click resident session quick asset/warranty widget."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(sidebar, "st", fake_st)
+
+    monkeypatch.setattr(
+        sidebar,
+        "get_unit_assets_summary_api",
+        lambda uid: {
+            "unit_id": uid,
+            "active_assets": 2,
+            "warranty_expiring_count": 1,
+            "replacement_candidates": 0,
+        },
+    )
+
+    tenant = {"id": "tenant_1", "first_name": "Sarah", "unit_id": "unit_4b"}
+    sidebar._render_session_asset_widget("sess_ast_ui", tenant)
+    assert fake_st.errors == []
