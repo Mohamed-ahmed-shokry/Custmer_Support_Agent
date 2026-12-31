@@ -673,3 +673,73 @@ def cancel_pest_report(report_id: str, reason: str = "") -> dict[str, Any] | Non
             },
         )
     return updated
+
+
+def get_unit_pest_summary(unit_id: str) -> dict[str, Any]:
+    """Summarize pest control activity and upcoming treatments for a single unit."""
+    items = list_pest_reports(unit_id=unit_id)
+    open_items = [r for r in items if r["status"] not in CLOSED_STATUSES]
+    critical_count = sum(1 for r in open_items if r["severity"] in CRITICAL_SEVERITIES)
+    follow_up_count = sum(
+        1 for r in open_items if r["follow_up_required"] or r["is_follow_up_overdue"]
+    )
+    overdue_count = sum(1 for r in open_items if r["is_follow_up_overdue"])
+    future_treatments = sorted(
+        r["treatment_date"]
+        for r in open_items
+        if r.get("treatment_date") and r["treatment_date"] >= _today().isoformat()
+    )
+    resolved_dates = sorted(
+        (r["resolved_at"] for r in items if r.get("resolved_at")),
+        reverse=True,
+    )
+    total_cost = round(sum(r["total_treatment_cost"] for r in items), 2)
+    return {
+        "unit_id": unit_id,
+        "total_reports": len(items),
+        "open_reports": len(open_items),
+        "critical_count": critical_count,
+        "follow_up_count": follow_up_count,
+        "overdue_follow_ups": overdue_count,
+        "next_treatment_date": future_treatments[0] if future_treatments else None,
+        "last_resolved_date": resolved_dates[0] if resolved_dates else None,
+        "total_treatment_cost": total_cost,
+    }
+
+
+def _compute_avg_resolution_days(items: list[dict[str, Any]]) -> float:
+    deltas: list[int] = []
+    for r in items:
+        if r["status"] != PestStatus.RESOLVED.value or not r.get("resolved_at"):
+            continue
+        try:
+            start = datetime.date.fromisoformat(str(r["reported_at"])[:10])
+            end = datetime.date.fromisoformat(str(r["resolved_at"])[:10])
+            deltas.append(max(0, (end - start).days))
+        except ValueError:
+            continue
+    return round(sum(deltas) / len(deltas), 1) if deltas else 0.0
+
+
+def get_pest_metrics() -> dict[str, Any]:
+    """Compute portfolio-wide pest control and extermination compliance KPIs."""
+    items = list_pest_reports()
+    open_items = [r for r in items if r["status"] not in CLOSED_STATUSES]
+    pending_entry_notices = sum(
+        1
+        for r in open_items
+        if r["status"] in {PestStatus.SCHEDULED.value, PestStatus.INSPECTING.value}
+        and not r["entry_notice_sent"]
+    )
+    return {
+        "total_reports": len(items),
+        "open_reports": len(open_items),
+        "resolved_reports": sum(1 for r in items if r["status"] == PestStatus.RESOLVED.value),
+        "critical_open_count": sum(
+            1 for r in open_items if r["severity"] in CRITICAL_SEVERITIES
+        ),
+        "overdue_follow_ups": sum(1 for r in open_items if r["is_follow_up_overdue"]),
+        "pending_entry_notices": pending_entry_notices,
+        "total_treatment_cost": round(sum(r["total_treatment_cost"] for r in items), 2),
+        "avg_resolution_days": _compute_avg_resolution_days(items),
+    }
