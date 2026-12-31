@@ -7,7 +7,7 @@ import secrets
 import sqlite3
 from datetime import UTC
 from enum import StrEnum
-from typing import cast
+from typing import Any, cast
 
 from api import db_utils
 
@@ -269,3 +269,62 @@ def _seed_default_pest_reports(conn: sqlite3.Connection) -> None:
             now,
         ),
     )
+
+
+def _validate_enum(value: str, enum_cls: type[StrEnum], label: str) -> str:
+    cleaned = value.strip().lower()
+    valid = {m.value for m in enum_cls}
+    if cleaned not in valid:
+        raise ValueError(f"Invalid {label} '{value}'. Must be one of: {sorted(valid)}")
+    return cleaned
+
+
+def _row_to_treatment(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "report_id": row["report_id"],
+        "treatment_date": row["treatment_date"],
+        "method": row["method"],
+        "product_used": row["product_used"],
+        "area_treated": row["area_treated"],
+        "applied_by": row["applied_by"],
+        "re_entry_hours": int(row["re_entry_hours"]),
+        "cost": float(row["cost"]),
+        "notes": row["notes"],
+        "created_at": row["created_at"],
+    }
+
+
+def _row_to_report(
+    row: sqlite3.Row, treatments: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    status = row["status"]
+    follow_up_required = bool(row["follow_up_required"])
+    follow_up_date = row["follow_up_date"]
+    return {
+        "id": row["id"],
+        "unit_id": row["unit_id"],
+        "pest_type": row["pest_type"],
+        "severity": row["severity"],
+        "status": status,
+        "description": row["description"],
+        "reported_by": row["reported_by"],
+        "reported_at": row["reported_at"],
+        "inspection_date": row["inspection_date"],
+        "treatment_date": row["treatment_date"],
+        "follow_up_required": follow_up_required,
+        "follow_up_date": follow_up_date,
+        "is_follow_up_overdue": compute_is_follow_up_overdue(
+            status, follow_up_required, follow_up_date
+        ),
+        "entry_notice_sent": bool(row["entry_notice_sent"]),
+        "resident_prep_confirmed": bool(row["resident_prep_confirmed"]),
+        "vendor_name": row["vendor_name"],
+        "total_treatment_cost": float(row["total_treatment_cost"]),
+        "resolution_notes": row["resolution_notes"],
+        "resolved_at": row["resolved_at"],
+        "session_id": row["session_id"],
+        "treatments": treatments if treatments is not None else [],
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
