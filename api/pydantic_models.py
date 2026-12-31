@@ -5985,3 +5985,66 @@ class AssetMetricsResponse(BaseModel):
     total_repair_cost: float = 0.0
     by_category: dict[str, int] = Field(default_factory=dict)
     by_condition: dict[str, int] = Field(default_factory=dict)
+
+
+# --- Pest Control & Extermination Compliance (v0.62.0) ---
+
+
+class PestReportCreateRequest(BaseModel):
+    unit_id: str = Field(..., min_length=1)
+    pest_type: str = "other"
+    severity: str = "medium"
+    description: str = ""
+    reported_by: str = ""
+    inspection_date: str | None = None
+    treatment_date: str | None = None
+    follow_up_required: bool = False
+    follow_up_date: str | None = None
+    entry_notice_sent: bool = False
+    resident_prep_confirmed: bool = False
+    vendor_name: str = ""
+    session_id: str | None = None
+
+
+class PestReportUpdateRequest(BaseModel):
+    pest_type: str | None = None
+    severity: str | None = None
+    status: str | None = None
+    description: str | None = None
+    inspection_date: str | None = None
+    treatment_date: str | None = None
+    follow_up_required: bool | None = None
+    follow_up_date: str | None = None
+    entry_notice_sent: bool | None = None
+    resident_prep_confirmed: bool | None = None
+    vendor_name: str | None = None
+    resolution_notes: str | None = None
+
+
+class PestTreatmentCreateRequest(BaseModel):
+    treatment_date: str | None = None
+    method: str = "spray"
+    product_used: str = ""
+    area_treated: str = ""
+    applied_by: str = ""
+    re_entry_hours: int = Field(default=4, ge=0)
+    cost: float = Field(default=0.0, ge=0.0)
+    follow_up_required: bool = False
+    follow_up_date: str | None = None
+    notes: str = ""
+
+
+class PestResolveRequest(BaseModel):
+    resolution_notes: str = ""
+
+
+class PestCancelRequest(BaseModel):
+    reason: str = ""
+
+
+class SessionPestSubmitRequest(BaseModel):
+    unit_id: str = Field(..., min_length=1)
+    pest_type: str = "other"
+    severity: str = "medium"
+    description: str = ""
+    reported_by: str = "Resident"
