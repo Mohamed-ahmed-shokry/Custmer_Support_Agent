@@ -12,6 +12,7 @@ from api import (
     accommodations,
     amenities,
     announcements,
+    assets,
     db_utils,
     evictions,
     incidents,
@@ -937,6 +938,7 @@ def test_render_template_with_utility_variables():
     rendered, unresolved = render_template(template, session_id=sid)
     assert unresolved == []
     assert "Sarah Connor" in rendered
+
     assert "active" in rendered
     assert "kWh" in rendered
 
@@ -988,6 +990,7 @@ def test_render_template_with_insurance_variables():
     rendered, unresolved = render_template(template, session_id=sid)
     assert unresolved == []
     assert "Sarah Connor" in rendered
+
     assert "Lemonade" in rendered
     assert "active" in rendered
 
@@ -1041,6 +1044,7 @@ def test_render_template_with_sublet_variables():
     rendered, unresolved = render_template(template, session_id=sid)
     assert unresolved == []
     assert "Sarah Connor" in rendered
+
     assert "Alex Rivera" in rendered
     assert "approved" in rendered
 
@@ -1075,6 +1079,7 @@ def test_preventative_maintenance_rag_context_and_macros():
     assert "Sarah Connor" in rendered
 
 
+
 def test_security_deposit_rag_context_and_macros():
     """Verify security deposit RAG context injection and macro resolution."""
     sid = "sess-deposit-context"
@@ -1103,6 +1108,7 @@ def test_security_deposit_rag_context_and_macros():
     rendered, unresolved = render_template(template, session_id=sid)
     assert unresolved == []
     assert "Sarah Connor" in rendered
+
     assert "$2,400.00" in rendered
 
 
@@ -1136,6 +1142,7 @@ def test_leasing_crm_rag_context_and_macros():
     assert "Sarah Connor" in rendered
 
 
+
 def test_owner_portal_rag_context_and_macros():
     """Verify owner CapEx approval RAG context injection and macro resolution."""
     sid = "sess-owner-context"
@@ -1164,6 +1171,7 @@ def test_owner_portal_rag_context_and_macros():
     rendered, unresolved = render_template(template, session_id=sid)
     assert unresolved == []
     assert "Sarah Connor" in rendered
+
 
 
 def test_evictions_rag_context_and_macros():
@@ -1196,6 +1204,7 @@ def test_evictions_rag_context_and_macros():
     assert "Sarah Connor" in rendered
 
 
+
 def test_accommodations_rag_context_and_macros():
     """Verify Fair Housing & ADA accommodations RAG context and macro resolution."""
     sid = "sess-acc-context"
@@ -1224,6 +1233,7 @@ def test_accommodations_rag_context_and_macros():
     rendered, unresolved = render_template(template, session_id=sid)
     assert unresolved == []
     assert "Sarah Connor" in rendered
+
 
 
 def test_unit_transfers_rag_context_and_macros():
@@ -1256,6 +1266,7 @@ def test_unit_transfers_rag_context_and_macros():
     assert "Sarah Connor" in rendered
 
 
+
 def test_unit_turnovers_rag_context_and_macros():
     """Verify unit turnovers RAG context injection and 5 macro variables."""
     sid = "sess-trn-context"
@@ -1280,6 +1291,47 @@ def test_unit_turnovers_rag_context_and_macros():
         "Hi {customer_name}, active turns: {turnover_active_count}, "
         "status: {turnover_latest_status}, target ready: {turnover_target_ready_date}, "
         "tasks: {turnover_tasks_completed}, QC: {turnover_qc_status}."
+    )
+    rendered, unresolved = render_template(template, session_id=sid)
+    assert unresolved == []
+    assert "Sarah Connor" in rendered
+
+def test_assets_rag_context_and_macros():
+    """Verify unit assets & warranties RAG context injection and 5 macro variables."""
+    sid = "sess-asset-context"
+    db_utils.insert_application_logs(
+        sid, "Fridge warranty", "Is my refrigerator still under warranty?", "gpt-4o"
+    )
+    db_utils.link_session_tenant(sid, tenant_id="tenant_1")
+    tenant = db_utils.get_tenant("tenant_1")
+    assert tenant is not None
+    db_utils.create_webhooks()
+    assets.init_assets_tables()
+    assets.create_asset(
+        unit_id=str(tenant["unit_id"]),
+        name="Test Fridge",
+        category="refrigerator",
+        purchase_price=1500.0,
+        warranty_expires_at="2028-01-01",
+    )
+
+    context = build_tenant_rag_context(session_id=sid)
+    assert "[UNIT APPLIANCES & WARRANTIES]" in context
+    assert "Active Assets:" in context
+
+    variables = extract_tenant_macro_variables(session_id=sid)
+    assert "asset_count" in variables
+    assert "asset_warranty_active_count" in variables
+    assert "asset_warranty_expiring_count" in variables
+    assert "asset_needs_attention_count" in variables
+    assert "asset_latest_warranty_expiry" in variables
+
+    template = (
+        "Hi {customer_name}, unit has {asset_count} asset(s), "
+        "{asset_warranty_active_count} active warranty, "
+        "{asset_warranty_expiring_count} expiring soon, "
+        "{asset_needs_attention_count} needing attention, "
+        "next expiry {asset_latest_warranty_expiry}."
     )
     rendered, unresolved = render_template(template, session_id=sid)
     assert unresolved == []

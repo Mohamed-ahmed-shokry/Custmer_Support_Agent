@@ -2759,3 +2759,51 @@ Big update: user-defined collections scope documents, retrieval, and the UI
 - [x] Contribution guide (`docs/CONTRIBUTING.md`)
 - [x] Architecture decision records (`docs/adr/001-lazy-langchain-imports.md`)
 - [x] Runbooks (`docs/RUNBOOK.md`)
+---
+
+## v0.61.0 — Appliance & Asset Warranty Registry, Lifecycle Tracking & Replacement Planning Engine (COMPLETED)
+
+Deliver an end-to-end Appliance & Asset Warranty Registry, Lifecycle Tracking & Replacement Planning Engine (pi/assets.py) integrated with FastAPI, conversational RAG grounding, template macros, real-time webhooks, and the Streamlit operations hub.
+
+### Scope & Outcome
+Via the API and Streamlit UI, property managers and maintenance teams can:
+1. Register and track unit appliances and capital assets (unit_assets) with category, manufacturer, model, serial number, install date, purchase price, expected lifespan, warranty expiry, and condition.
+2. Track warranty health (ctive, expiring_soon, expired, 
+one) and automatic repair-vs-replace recommendations based on cumulative repair spend (>= 50% of purchase price) or end-of-life status.
+3. Log service and repair records (sset_service_logs) with automatic repair-cost rollups and webhook notifications.
+4. Decommission or replace assets and inspect unit-level summaries and portfolio KPIs (total asset value, expiring warranties, needs-attention count, repair spend, replacement candidates).
+5. Ground active resident support sessions with [UNIT APPLIANCES & WARRANTIES] RAG context and auto-resolve 5 macro variables ({asset_count}, {asset_warranty_active_count}, {asset_warranty_expiring_count}, {asset_needs_attention_count}, {asset_latest_warranty_expiry}).
+6. Operate assets, service logs, and warranty alerts from a 3-tab Streamlit sidebar board (🔧 Assets & Warranties) and 1-click session quick-issue widget.
+
+### Acceptance Criteria
+- [x] **AC1**: Core engine & SQLite schema (pi/assets.py) with unit_assets and sset_service_logs, seeds, CRUD, service logs, cost rollups, replacement flag, decommission, summaries, and KPIs.
+- [x] **AC2**: 12 Pydantic request/response schemas (pi/pydantic_models.py) and 6 sset.* webhook events (pi/db_utils.py).
+- [x] **AC3**: FastAPI endpoints for /assets/*, /units/{id}/assets/summary, and /sessions/{id}/assets/submit.
+- [x] **AC4**: RAG prompt grounding block [UNIT APPLIANCES & WARRANTIES] and 5 macro variables (pi/tenant_context.py).
+- [x] **AC5**: Streamlit API client helpers (pp/api_utils.py).
+- [x] **AC6**: 3-tab Streamlit sidebar board (🔧 Assets & Warranties) and 1-click session quick-log widget (pp/sidebar.py).
+- [x] **AC7**: Unit and integration tests with >= 80% total coverage.
+- [x] **AC8**: Version bumped to  .61.0 and docs updated (docs/API.md, README.md, ROADMAP.md, docs/PROGRESS.md).
+- [x] **AC9**: All local CI-parity checks and remote GitHub Actions CI workflow runs pass 100%.
+
+### Validation & CI Plan
+- python -m ruff check api/ app/ tests/ scripts/
+- python -m mypy api/ app/ scripts/
+- python -m pytest (enforces >= 80% coverage)
+- Secret scan regex matching .github/workflows/ci.yml
+- Remote GitHub Actions CI (	est and e2e jobs)
+
+### Exclusions
+- External manufacturer warranty lookup APIs (local-first design, zero new dependencies).
+- Receipt/invoice OCR scanning (deferred to future document intelligence phase).
+
+### Micro-Task Breakdown
+- [x] Task 1: Define v0.61.0 phase scope in ROADMAP.md and docs/PROGRESS.md.
+- [x] Task 2: Implement pi/assets.py with unit tests.
+- [x] Task 3: Register sset.* webhook events and add Pydantic schemas with tests.
+- [x] Task 4: Add FastAPI endpoints and session submission route with integration tests.
+- [x] Task 5: Add RAG prompt grounding and macro variables with tests.
+- [x] Task 6: Add Streamlit client API helpers with tests.
+- [x] Task 7: Add Streamlit UI operations board and session widget with UI tests.
+- [x] Task 8: Bump version to  .61.0 and update documentation.
+- [x] Task 9: Self-review, local CI-parity verification, push, remote CI green check, and Draft PR.

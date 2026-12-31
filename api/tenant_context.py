@@ -14,6 +14,7 @@ from api import (
     accommodations,
     amenities,
     announcements,
+    assets,
     evictions,
     incidents,
     insurance,
@@ -1603,6 +1604,10 @@ def build_tenant_rag_context(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917
     if resolved_unit_id:
         turnover_summary = turnovers.get_unit_turnover_summary(resolved_unit_id)
 
+    asset_summary: dict[str, Any] | None = None
+    if resolved_unit_id:
+        asset_summary = assets.get_unit_assets_summary(resolved_unit_id)
+
     if (
         not tenant
         and not unit
@@ -1764,6 +1769,12 @@ def build_tenant_rag_context(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917
         if lines:
             lines.append("")
         lines.extend(turnover_lines)
+
+    asset_lines = _format_asset_lines(asset_summary)
+    if asset_lines:
+        if lines:
+            lines.append("")
+        lines.extend(asset_lines)
 
     return "\n".join(lines)
 
@@ -2174,6 +2185,46 @@ def _extract_turnover_vars(turnover_summary: dict[str, Any] | None) -> dict[str,
     return vars_dict
 
 
+def _format_asset_lines(asset_summary: dict[str, Any] | None) -> list[str]:
+    """Format unit appliance & warranty summary for conversational RAG grounding."""
+    if not asset_summary or not asset_summary.get("total_assets"):
+        return []
+    lines = ["[UNIT APPLIANCES & WARRANTIES]"]
+    lines.append(
+        f"Active Assets: {asset_summary.get('active_assets', 0)} "
+        f"| Active Warranties: {asset_summary.get('warranty_active_count', 0)} "
+        f"| Expiring Soon: {asset_summary.get('warranty_expiring_count', 0)} "
+        f"| Needs Attention: {asset_summary.get('needs_attention_count', 0)} "
+        f"| Replacement Candidates: {asset_summary.get('replacement_candidates', 0)} "
+        f"| Next Expiry: {asset_summary.get('latest_warranty_expiry', 'N/A')}"
+    )
+    lines.append("[END UNIT APPLIANCES & WARRANTIES]")
+    return lines
+
+
+def _extract_asset_vars(asset_summary: dict[str, Any] | None) -> dict[str, str]:
+    """Extract appliance & warranty template macro variables."""
+    vars_dict: dict[str, str] = {
+        "asset_count": "0",
+        "asset_warranty_active_count": "0",
+        "asset_warranty_expiring_count": "0",
+        "asset_needs_attention_count": "0",
+        "asset_latest_warranty_expiry": "N/A",
+    }
+    if not asset_summary:
+        return vars_dict
+    vars_dict["asset_count"] = str(asset_summary.get("active_assets", 0))
+    vars_dict["asset_warranty_active_count"] = str(asset_summary.get("warranty_active_count", 0))
+    vars_dict["asset_warranty_expiring_count"] = str(
+        asset_summary.get("warranty_expiring_count", 0)
+    )
+    vars_dict["asset_needs_attention_count"] = str(asset_summary.get("needs_attention_count", 0))
+    vars_dict["asset_latest_warranty_expiry"] = str(
+        asset_summary.get("latest_warranty_expiry") or "N/A"
+    )
+    return vars_dict
+
+
 def _extract_transfer_vars(transfer_summary: dict[str, Any] | None) -> dict[str, str]:
     """Extract resident unit transfer and waitlist macro variables."""
     vars_dict: dict[str, str] = {
@@ -2522,5 +2573,10 @@ def extract_tenant_macro_variables(  # noqa: PLR0912, PLR0915
     if resolved_unit_id:
         t_turnover_summary = turnovers.get_unit_turnover_summary(resolved_unit_id)
     variables.update(_extract_turnover_vars(t_turnover_summary))
+
+    t_asset_summary: dict[str, Any] | None = None
+    if resolved_unit_id:
+        t_asset_summary = assets.get_unit_assets_summary(resolved_unit_id)
+    variables.update(_extract_asset_vars(t_asset_summary))
 
     return variables

@@ -1687,3 +1687,29 @@ Endpoints for managing vacant unit turnover pipelines, itemized trade make-ready
   - `{turnover_target_ready_date}`: Target rent-ready date (`YYYY-MM-DD` or `N/A`)
   - `{turnover_tasks_completed}`: Completed/total make-ready tasks ratio (e.g., `2/5`)
   - `{turnover_qc_status}`: Rent-ready QC inspection status (`pending`, `passed`, `failed`, or `none`)
+
+## Appliance & Asset Warranty Registry (v0.61.0)
+
+- GET /assets/metrics: Portfolio-wide appliance & warranty KPIs (	otal_assets, ctive_assets, decommissioned_count, warranty_active_count, warranty_expiring_count, warranty_expired_count, eplacement_candidates, 	otal_purchase_value, 	otal_repair_cost, y_category, y_condition).
+- POST /assets: Register a new unit appliance or capital asset.
+- GET /assets: List unit assets with optional filters (unit_id, category, condition, warranty_status, ecommend_replace).
+- GET /assets/{asset_id}: Retrieve a single asset with embedded service history logs.
+- PATCH /assets/{asset_id}: Partially update an asset record.
+- DELETE /assets/{asset_id}: Delete an asset and cascade-remove its service logs.
+- POST /assets/{asset_id}/service-logs: Record a repair or maintenance service log and recompute cumulative repair spend and replacement recommendations.
+- POST /assets/{asset_id}/decommission: Mark an asset as decommissioned with timestamp and optional reason.
+- GET /units/{unit_id}/assets/summary: Unit-scoped appliance and warranty readiness summary.
+- POST /sessions/{session_id}/assets/submit: 1-click appliance/asset registration directly from an active support session.
+
+### Webhook Events (v0.61.0)
+- sset.created, sset.updated, sset.service_logged, sset.warranty_expiring, sset.flagged_replacement, sset.decommissioned.
+
+### Conversational RAG Grounding & Macros (v0.61.0)
+- RAG block: [UNIT APPLIANCES & WARRANTIES]
+- Macros:
+  - {asset_count}: Count of active assets in the unit
+  - {asset_warranty_active_count}: Count of assets with active warranties
+  - {asset_warranty_expiring_count}: Count of warranties expiring within 30 days
+  - {asset_needs_attention_count}: Count of assets in 
+eeds_repair or end_of_life condition
+  - {asset_latest_warranty_expiry}: Nearest upcoming warranty expiration date (YYYY-MM-DD or N/A)

@@ -5855,3 +5855,133 @@ class TurnoverMetricsResponse(BaseModel):
     total_estimated_cost: float = 0.0
     total_actual_cost: float = 0.0
     by_status: dict[str, int] = Field(default_factory=dict)
+
+
+# --- Appliance & Asset Warranty Registry (v0.61.0) ---
+
+
+class AssetCreateRequest(BaseModel):
+    unit_id: str = Field(..., min_length=1)
+    name: str = Field(..., min_length=1)
+    category: str = "other"
+    manufacturer: str = ""
+    model_number: str = ""
+    serial_number: str = ""
+    install_date: str | None = None
+    purchase_price: float = Field(default=0.0, ge=0.0)
+    expected_lifespan_years: int = Field(default=10, gt=0)
+    warranty_provider: str = ""
+    warranty_expires_at: str | None = None
+    condition: str = "good"
+    notes: str = ""
+
+
+class AssetUpdateRequest(BaseModel):
+    name: str | None = None
+    category: str | None = None
+    manufacturer: str | None = None
+    model_number: str | None = None
+    serial_number: str | None = None
+    install_date: str | None = None
+    purchase_price: float | None = Field(default=None, ge=0.0)
+    expected_lifespan_years: int | None = Field(default=None, gt=0)
+    warranty_provider: str | None = None
+    warranty_expires_at: str | None = None
+    condition: str | None = None
+    notes: str | None = None
+
+
+class AssetServiceLogCreateRequest(BaseModel):
+    service_date: str | None = None
+    service_type: str = "repair"
+    vendor_name: str = ""
+    cost: float = Field(default=0.0, ge=0.0)
+    description: str = ""
+    performed_by: str = ""
+    new_condition: str | None = None
+
+
+class AssetDecommissionRequest(BaseModel):
+    reason: str = ""
+
+
+class SessionAssetSubmitRequest(BaseModel):
+    unit_id: str | None = None
+    name: str = Field(..., min_length=1)
+    category: str = "other"
+    manufacturer: str = ""
+    model_number: str = ""
+    serial_number: str = ""
+    purchase_price: float = Field(default=0.0, ge=0.0)
+    warranty_expires_at: str | None = None
+    condition: str = "needs_repair"
+    notes: str = ""
+
+
+class AssetServiceLogItem(BaseModel):
+    id: str
+    asset_id: str
+    service_date: str
+    service_type: str = "repair"
+    vendor_name: str = ""
+    cost: float = 0.0
+    description: str = ""
+    performed_by: str = ""
+    created_at: str
+
+
+class AssetItem(BaseModel):
+    id: str
+    unit_id: str
+    name: str
+    category: str
+    manufacturer: str = ""
+    model_number: str = ""
+    serial_number: str = ""
+    install_date: str | None = None
+    purchase_price: float = 0.0
+    expected_lifespan_years: int = 10
+    warranty_provider: str = ""
+    warranty_expires_at: str | None = None
+    warranty_status: str = "none"
+    condition: str = "good"
+    total_repair_cost: float = 0.0
+    recommend_replace: bool = False
+    notes: str = ""
+    decommissioned_at: str | None = None
+    service_logs: list[AssetServiceLogItem] = Field(default_factory=list)
+    service_count: int = 0
+    created_at: str
+    updated_at: str
+
+
+class AssetListResponse(BaseModel):
+    assets: list[AssetItem] = Field(default_factory=list)
+    total: int = 0
+
+
+class UnitAssetsSummaryResponse(BaseModel):
+    unit_id: str
+    total_assets: int = 0
+    active_assets: int = 0
+    warranty_active_count: int = 0
+    warranty_expiring_count: int = 0
+    needs_attention_count: int = 0
+    replacement_candidates: int = 0
+    latest_warranty_expiry: str = "N/A"
+    total_repair_cost: float = 0.0
+    assets: list[AssetItem] = Field(default_factory=list)
+
+
+class AssetMetricsResponse(BaseModel):
+    total_assets: int = 0
+    active_assets: int = 0
+    decommissioned_count: int = 0
+    warranty_active_count: int = 0
+    warranty_expiring_count: int = 0
+    warranty_expired_count: int = 0
+    replacement_candidates: int = 0
+    total_purchase_value: float = 0.0
+    total_repair_cost: float = 0.0
+    by_category: dict[str, int] = Field(default_factory=dict)
+    by_condition: dict[str, int] = Field(default_factory=dict)
