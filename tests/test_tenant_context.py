@@ -22,6 +22,7 @@ from api import (
     owner_portal,
     packages,
     parking,
+    pest_control,
     pets,
     preventative_maintenance,
     security_deposits,
@@ -1332,6 +1333,49 @@ def test_assets_rag_context_and_macros():
         "{asset_warranty_expiring_count} expiring soon, "
         "{asset_needs_attention_count} needing attention, "
         "next expiry {asset_latest_warranty_expiry}."
+    )
+    rendered, unresolved = render_template(template, session_id=sid)
+    assert unresolved == []
+    assert "Sarah Connor" in rendered
+
+
+def test_pest_control_rag_context_and_macros():
+    """Pest control summary appears in RAG context and macro variables resolve cleanly."""
+    sid = "sess_pest_rag_1"
+    db_utils.insert_application_logs(
+        session_id=sid,
+        user_query="When is pest control coming?",
+        gpt_response="Let me check your unit schedule.",
+        model="gpt-4o-mini",
+    )
+    db_utils.link_session_tenant(sid, tenant_id="tenant_1")
+    tenant = db_utils.get_tenant("tenant_1")
+    assert tenant is not None
+    db_utils.create_webhooks()
+    pest_control.init_pest_control_tables()
+    pest_control.create_pest_report(
+        unit_id=str(tenant["unit_id"]),
+        pest_type="ants",
+        severity="high",
+        description="Ants near kitchen window.",
+        treatment_date="2028-02-01",
+    )
+
+    context = build_tenant_rag_context(session_id=sid)
+    assert "[UNIT PEST CONTROL & TREATMENTS]" in context
+    assert "Open Reports:" in context
+
+    variables = extract_tenant_macro_variables(session_id=sid)
+    assert "pest_open_count" in variables
+    assert "pest_critical_count" in variables
+    assert "pest_follow_up_count" in variables
+    assert "pest_next_treatment_date" in variables
+    assert "pest_last_resolved_date" in variables
+
+    template = (
+        "Hi {customer_name}, open pest reports: {pest_open_count}, "
+        "critical: {pest_critical_count}, follow-ups: {pest_follow_up_count}, "
+        "next treatment: {pest_next_treatment_date}, last resolved: {pest_last_resolved_date}."
     )
     rendered, unresolved = render_template(template, session_id=sid)
     assert unresolved == []
