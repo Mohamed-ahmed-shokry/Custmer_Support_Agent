@@ -36,6 +36,7 @@ from api import (
     owner_portal,
     packages,
     parking,
+    pest_control,
     pets,
     preventative_maintenance,
     security_deposits,
@@ -380,6 +381,12 @@ from api.pydantic_models import (
     PaymentPlanInstallmentRequest,
     PaymentPlanItem,
     PaymentPlanListResponse,
+    PestDeleteResponse,
+    PestMetricsResponse,
+    PestReportCreateRequest,
+    PestReportItem,
+    PestReportListResponse,
+    PestReportUpdateRequest,
     PetCreateRequest,
     PetIncidentCreateRequest,
     PetIncidentItem,
@@ -558,6 +565,7 @@ from api.pydantic_models import (
     UnitListResponse,
     UnitOccupancyResponse,
     UnitOwnerApprovalsSummaryResponse,
+    UnitPestSummaryResponse,
     UnitResponse,
     UnitSubletSummaryResponse,
     UnitTurnoverSummaryResponse,
@@ -10843,3 +10851,98 @@ def session_submit_asset_route(session_id: str, request: SessionAssetSubmitReque
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return AssetItem(**created)
+
+
+# --- Pest Control & Extermination Compliance (v0.62.0) ---
+
+
+@app.get("/pest-control/metrics", response_model=PestMetricsResponse)
+def get_pest_metrics_route():
+    """Retrieve portfolio-wide pest control and compliance KPIs."""
+    return PestMetricsResponse(**pest_control.get_pest_metrics())
+
+
+@app.post("/pest-control", response_model=PestReportItem, status_code=201)
+def create_pest_report_route(request: PestReportCreateRequest):
+    """Create a new pest control report."""
+    try:
+        created = pest_control.create_pest_report(
+            unit_id=request.unit_id,
+            pest_type=request.pest_type,
+            severity=request.severity,
+            description=request.description,
+            reported_by=request.reported_by,
+            inspection_date=request.inspection_date,
+            treatment_date=request.treatment_date,
+            follow_up_required=request.follow_up_required,
+            follow_up_date=request.follow_up_date,
+            entry_notice_sent=request.entry_notice_sent,
+            resident_prep_confirmed=request.resident_prep_confirmed,
+            vendor_name=request.vendor_name,
+            session_id=request.session_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return PestReportItem(**created)
+
+
+@app.get("/pest-control", response_model=PestReportListResponse)
+def list_pest_reports_route(
+    unit_id: str | None = None,
+    status: str | None = None,
+    severity: str | None = None,
+    pest_type: str | None = None,
+    overdue_only: bool = False,
+):
+    """List pest control reports with optional filters."""
+    try:
+        items = pest_control.list_pest_reports(
+            unit_id=unit_id,
+            status=status,
+            severity=severity,
+            pest_type=pest_type,
+            overdue_only=overdue_only,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return PestReportListResponse(
+        reports=[PestReportItem(**i) for i in items], total=len(items)
+    )
+
+
+@app.get("/pest-control/{report_id}", response_model=PestReportItem)
+def get_pest_report_route(report_id: str):
+    """Retrieve a single pest control report with treatment logs."""
+    item = pest_control.get_pest_report(report_id)
+    if not item:
+        raise HTTPException(status_code=404, detail=f"Pest report not found: {report_id}")
+    return PestReportItem(**item)
+
+
+@app.patch("/pest-control/{report_id}", response_model=PestReportItem)
+def update_pest_report_route(report_id: str, request: PestReportUpdateRequest):
+    """Update mutable fields on a pest control report."""
+    try:
+        updated = pest_control.update_pest_report(
+            report_id, **request.model_dump(exclude_none=True)
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Pest report not found: {report_id}")
+    return PestReportItem(**updated)
+
+
+@app.delete("/pest-control/{report_id}", response_model=PestDeleteResponse)
+def delete_pest_report_route(report_id: str):
+    """Delete a pest control report."""
+    deleted = pest_control.delete_pest_report(report_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Pest report not found: {report_id}")
+    return PestDeleteResponse(deleted=True, id=report_id)
+
+
+@app.get("/units/{unit_id}/pest-control/summary", response_model=UnitPestSummaryResponse)
+def get_unit_pest_summary_route(unit_id: str):
+    """Retrieve pest control summary for a single unit."""
+    return UnitPestSummaryResponse(**pest_control.get_unit_pest_summary(unit_id))
