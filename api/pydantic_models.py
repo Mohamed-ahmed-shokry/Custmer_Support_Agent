@@ -6048,3 +6048,76 @@ class SessionPestSubmitRequest(BaseModel):
     severity: str = "medium"
     description: str = ""
     reported_by: str = "Resident"
+
+
+class PestTreatmentItem(BaseModel):
+    id: str
+    report_id: str
+    treatment_date: str
+    method: str = "spray"
+    product_used: str = ""
+    area_treated: str = ""
+    applied_by: str = ""
+    re_entry_hours: int = 4
+    cost: float = 0.0
+    notes: str = ""
+    created_at: str
+
+
+class PestReportItem(BaseModel):
+    id: str
+    unit_id: str
+    pest_type: str = "other"
+    severity: str = "medium"
+    status: str = "reported"
+    description: str = ""
+    reported_by: str = ""
+    reported_at: str
+    inspection_date: str | None = None
+    treatment_date: str | None = None
+    follow_up_required: bool = False
+    follow_up_date: str | None = None
+    is_follow_up_overdue: bool = False
+    entry_notice_sent: bool = False
+    resident_prep_confirmed: bool = False
+    vendor_name: str = ""
+    total_treatment_cost: float = 0.0
+    resolution_notes: str = ""
+    resolved_at: str | None = None
+    session_id: str | None = None
+    treatments: list[PestTreatmentItem] = Field(default_factory=list)
+    created_at: str
+    updated_at: str
+
+
+class PestReportListResponse(BaseModel):
+    reports: list[PestReportItem] = Field(default_factory=list)
+    total: int = 0
+
+
+class UnitPestSummaryResponse(BaseModel):
+    unit_id: str
+    total_reports: int = 0
+    open_reports: int = 0
+    critical_count: int = 0
+    follow_up_count: int = 0
+    overdue_follow_ups: int = 0
+    next_treatment_date: str | None = None
+    last_resolved_date: str | None = None
+    total_treatment_cost: float = 0.0
+
+
+class PestMetricsResponse(BaseModel):
+    total_reports: int = 0
+    open_reports: int = 0
+    resolved_reports: int = 0
+    critical_open_count: int = 0
+    overdue_follow_ups: int = 0
+    pending_entry_notices: int = 0
+    total_treatment_cost: float = 0.0
+    avg_resolution_days: float = 0.0
+
+
+class PestDeleteResponse(BaseModel):
+    deleted: bool
+    id: str
