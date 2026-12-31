@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import datetime
 import secrets
+import sqlite3
 from datetime import UTC
 from enum import StrEnum
+from typing import cast
+
+from api import db_utils
 
 
 class PestType(StrEnum):
@@ -75,3 +79,68 @@ def compute_is_follow_up_overdue(
     except ValueError:
         return False
     return due < _today()
+
+
+def _get_conn() -> sqlite3.Connection:
+    conn = cast(sqlite3.Connection, db_utils.get_db_connection())
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+def init_pest_control_tables() -> None:
+    """Create pest_reports and pest_treatments tables and indexes."""
+    with _get_conn() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS pest_reports (
+                id TEXT PRIMARY KEY,
+                unit_id TEXT NOT NULL,
+                pest_type TEXT NOT NULL DEFAULT 'other',
+                severity TEXT NOT NULL DEFAULT 'medium',
+                status TEXT NOT NULL DEFAULT 'reported',
+                description TEXT NOT NULL DEFAULT '',
+                reported_by TEXT NOT NULL DEFAULT '',
+                reported_at TEXT NOT NULL,
+                inspection_date TEXT,
+                treatment_date TEXT,
+                follow_up_required INTEGER NOT NULL DEFAULT 0,
+                follow_up_date TEXT,
+                entry_notice_sent INTEGER NOT NULL DEFAULT 0,
+                resident_prep_confirmed INTEGER NOT NULL DEFAULT 0,
+                vendor_name TEXT NOT NULL DEFAULT '',
+                total_treatment_cost REAL NOT NULL DEFAULT 0.0,
+                resolution_notes TEXT NOT NULL DEFAULT '',
+                resolved_at TEXT,
+                session_id TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS pest_treatments (
+                id TEXT PRIMARY KEY,
+                report_id TEXT NOT NULL,
+                treatment_date TEXT NOT NULL,
+                method TEXT NOT NULL DEFAULT 'spray',
+                product_used TEXT NOT NULL DEFAULT '',
+                area_treated TEXT NOT NULL DEFAULT '',
+                applied_by TEXT NOT NULL DEFAULT '',
+                re_entry_hours INTEGER NOT NULL DEFAULT 4,
+                cost REAL NOT NULL DEFAULT 0.0,
+                notes TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (report_id) REFERENCES pest_reports (id) ON DELETE CASCADE
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_pest_reports_unit ON pest_reports(unit_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_pest_reports_status ON pest_reports(status)")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_pest_reports_severity ON pest_reports(severity)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_pest_treatments_report ON pest_treatments(report_id)"
+        )
+        conn.commit()
