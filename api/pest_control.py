@@ -9,7 +9,7 @@ from datetime import UTC
 from enum import StrEnum
 from typing import Any, cast
 
-from api import db_utils
+from api import db_utils, webhooks
 
 
 class PestType(StrEnum):
@@ -328,3 +328,123 @@ def _row_to_report(
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }
+
+
+def create_pest_report(  # noqa: PLR0913, PLR0917
+    unit_id: str,
+    pest_type: str = "other",
+    severity: str = "medium",
+    description: str = "",
+    reported_by: str = "",
+    inspection_date: str | None = None,
+    treatment_date: str | None = None,
+    follow_up_required: bool = False,
+    follow_up_date: str | None = None,
+    entry_notice_sent: bool = False,
+    resident_prep_confirmed: bool = False,
+    vendor_name: str = "",
+    session_id: str | None = None,
+) -> dict[str, Any]:
+    """Create a new pest control report and emit pest.reported webhook."""
+    if not unit_id or not unit_id.strip():
+        raise ValueError("unit_id is required")
+    valid_type = _validate_enum(pest_type, PestType, "pest_type")
+    valid_severity = _validate_enum(severity, PestSeverity, "severity")
+    report_id = _generate_report_id()
+    now = _now_iso()
+    reported_at = _today().isoformat()
+    status = PestStatus.SCHEDULED.value if treatment_date else PestStatus.REPORTED.value
+    with _get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO pest_reports (
+                id, unit_id, pest_type, severity, status, description, reported_by,
+                reported_at, inspection_date, treatment_date, follow_up_required,
+                follow_up_date, entry_notice_sent, resident_prep_confirmed,
+                vendor_name, total_treatment_cost, resolution_notes, resolved_at,
+                session_id, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0.0, '', NULL, ?, ?, ?)
+            """,
+            (
+                report_id,
+                unit_id.strip(),
+                valid_type,
+                valid_severity,
+                status,
+                description.strip(),
+                reported_by.strip(),
+                reported_at,
+                inspection_date,
+                treatment_date,
+                int(follow_up_required),
+                follow_up_date,
+                int(entry_notice_sent),
+                int(resident_prep_confirmed),
+                vendor_name.strip(),
+                session_id,
+                now,
+                now,
+            ),
+        )
+        conn.commit()
+    created = get_pest_report(report_id)
+    assert created is not None
+    webhooks.dispatch_event(
+        "pest.reported",
+        {"report_id": report_id, "unit_id": created["unit_id"], "severity": valid_severity},
+    )
+    return created
+
+
+def get_pest_report(report_id: str) -> dict[str, Any] | None:
+    """Retrieve a single pest report with its treatment logs."""
+    with _get_conn() as conn:
+        row = conn.execute("SELECT * FROM pest_reports WHERE id = ?", (report_id,)).fetchone()
+        if not row:
+            return None
+        logs = conn.execute(
+            "SELECT * FROM pest_treatments WHERE report_id = ? "
+            "ORDER BY treatment_date DESC, created_at DESC",
+            (report_id,),
+        ).fetchall()
+    return _row_to_report(row, [_row_to_treatment(log) for log in logs])
+
+
+def list_pest_reports(
+    unit_id: str | None = None,
+    status: str | None = None,
+    severity: str | None = None,
+    pest_type: str | None = None,
+    overdue_only: bool = False,
+) -> list[dict[str, Any]]:
+    """List pest control reports with optional filters."""
+    clauses: list[str] = []
+    params: list[Any] = []
+    if unit_id:
+        clauses.append("unit_id = ?")
+        params.append(unit_id.strip())
+    if status:
+        clauses.append("status = ?")
+        params.append(_validate_enum(status, PestStatus, "status"))
+    if severity:
+        clauses.append("severity = ?")
+        params.append(_validate_enum(severity, PestSeverity, "severity"))
+    if pest_type:
+        clauses.append("pest_type = ?")
+        params.append(_validate_enum(pest_type, PestType, "pest_type"))
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    with _get_conn() as conn:
+        rows = conn.execute(
+            f"SELECT * FROM pest_reports {where} ORDER BY created_at DESC", params
+        ).fetchall()
+        results: list[dict[str, Any]] = []
+        for row in rows:
+            logs = conn.execute(
+                "SELECT * FROM pest_treatments WHERE report_id = ? ORDER BY treatment_date DESC",
+                (row["id"],),
+            ).fetchall()
+            item = _row_to_report(row, [_row_to_treatment(log) for log in logs])
+            if overdue_only and not item["is_follow_up_overdue"]:
+                continue
+            results.append(item)
+    return results
