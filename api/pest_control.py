@@ -350,6 +350,7 @@ def create_pest_report(  # noqa: PLR0913, PLR0917
         raise ValueError("unit_id is required")
     valid_type = _validate_enum(pest_type, PestType, "pest_type")
     valid_severity = _validate_enum(severity, PestSeverity, "severity")
+    init_pest_control_tables()
     report_id = _generate_report_id()
     now = _now_iso()
     reported_at = _today().isoformat()
@@ -398,6 +399,7 @@ def create_pest_report(  # noqa: PLR0913, PLR0917
 
 def get_pest_report(report_id: str) -> dict[str, Any] | None:
     """Retrieve a single pest report with its treatment logs."""
+    init_pest_control_tables()
     with _get_conn() as conn:
         row = conn.execute("SELECT * FROM pest_reports WHERE id = ?", (report_id,)).fetchone()
         if not row:
@@ -433,6 +435,7 @@ def list_pest_reports(
         clauses.append("pest_type = ?")
         params.append(_validate_enum(pest_type, PestType, "pest_type"))
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    init_pest_control_tables()
     with _get_conn() as conn:
         rows = conn.execute(
             f"SELECT * FROM pest_reports {where} ORDER BY created_at DESC", params
@@ -519,6 +522,7 @@ def update_pest_report(report_id: str, **updates: Any) -> dict[str, Any] | None:
 
 def delete_pest_report(report_id: str) -> bool:
     """Delete a pest control report (cascades treatments)."""
+    init_pest_control_tables()
     with _get_conn() as conn:
         cur = conn.execute("DELETE FROM pest_reports WHERE id = ?", (report_id,))
         conn.commit()
