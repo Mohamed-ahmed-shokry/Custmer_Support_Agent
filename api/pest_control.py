@@ -616,3 +616,60 @@ def log_pest_treatment(  # noqa: PLR0913, PLR0917
                 {"report_id": report_id, "unit_id": updated["unit_id"]},
             )
     return updated
+
+
+def resolve_pest_report(report_id: str, resolution_notes: str = "") -> dict[str, Any] | None:
+    """Mark a pest control report as resolved and emit pest.resolved webhook."""
+    existing = get_pest_report(report_id)
+    if not existing:
+        return None
+    now = _now_iso()
+    notes = resolution_notes.strip() or existing["resolution_notes"]
+    with _get_conn() as conn:
+        conn.execute(
+            """
+            UPDATE pest_reports
+            SET status = ?, follow_up_required = 0, resolution_notes = ?,
+                resolved_at = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (PestStatus.RESOLVED.value, notes, _today().isoformat(), now, report_id),
+        )
+        conn.commit()
+    updated = get_pest_report(report_id)
+    if updated:
+        webhooks.dispatch_event(
+            "pest.resolved",
+            {"report_id": report_id, "unit_id": updated["unit_id"]},
+        )
+    return updated
+
+
+def cancel_pest_report(report_id: str, reason: str = "") -> dict[str, Any] | None:
+    """Cancel a pest control report."""
+    existing = get_pest_report(report_id)
+    if not existing:
+        return None
+    now = _now_iso()
+    notes = reason.strip() or existing["resolution_notes"]
+    with _get_conn() as conn:
+        conn.execute(
+            """
+            UPDATE pest_reports
+            SET status = ?, follow_up_required = 0, resolution_notes = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (PestStatus.CANCELLED.value, notes, now, report_id),
+        )
+        conn.commit()
+    updated = get_pest_report(report_id)
+    if updated:
+        webhooks.dispatch_event(
+            "pest.updated",
+            {
+                "report_id": report_id,
+                "unit_id": updated["unit_id"],
+                "status": PestStatus.CANCELLED.value,
+            },
+        )
+    return updated
