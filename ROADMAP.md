@@ -2807,3 +2807,51 @@ one) and automatic repair-vs-replace recommendations based on cumulative repair 
 - [x] Task 7: Add Streamlit UI operations board and session widget with UI tests.
 - [x] Task 8: Bump version to  .61.0 and update documentation.
 - [x] Task 9: Self-review, local CI-parity verification, push, remote CI green check, and Draft PR.
+
+---
+
+## v0.62.0 — Pest Control, Treatment Schedules & Extermination Compliance Engine (IN PROGRESS)
+
+Deliver an end-to-end Pest Control, Treatment Schedules & Extermination Compliance Engine (`api/pest_control.py`) integrated with FastAPI, conversational RAG grounding, template macros, real-time webhooks, and the Streamlit operations hub.
+
+### Scope & Outcome
+Via the API and Streamlit UI, property managers and maintenance teams can:
+1. Create and track unit pest control reports (`pest_reports`) with pest type, severity, status lifecycle, inspection/treatment dates, entry-notice compliance flag, resident prep confirmation, vendor details, and follow-up scheduling.
+2. Log itemized extermination treatments (`pest_treatments`) with treatment method/product, area treated, applicator, re-entry hours, cost, and automatic cost rollup onto the parent report.
+3. Advance reports through lifecycle states (`reported` → `inspecting` → `scheduled` → `treated` → `follow_up_needed` → `resolved` / `cancelled`) with automatic overdue follow-up detection and resolution timestamps.
+4. Query unit-level pest control summaries and portfolio-wide KPIs (open reports, critical/high severity, overdue follow-ups, pending entry notices, total treatment spend, average resolution days).
+5. Ground active resident support sessions with `[UNIT PEST CONTROL & TREATMENTS]` RAG context and auto-resolve 5 macro variables (`{pest_open_count}`, `{pest_critical_count}`, `{pest_follow_up_count}`, `{pest_next_treatment_date}`, `{pest_last_resolved_date}`).
+6. Operate pest reports, treatment logs, and compliance alerts from a 3-tab Streamlit sidebar board (`🐛 Pest Control`) and 1-click session quick-report widget.
+
+### Acceptance Criteria
+- [ ] **AC1**: Core engine & SQLite schema (`api/pest_control.py`) with `pest_reports` and `pest_treatments`, deterministic seeds, CRUD, treatment logging, cost rollups, follow-up/overdue flags, resolve/cancel, unit summaries, and KPIs.
+- [ ] **AC2**: 12 Pydantic request/response schemas (`api/pydantic_models.py`) and 6 `pest.*` webhook events (`api/db_utils.py`).
+- [ ] **AC3**: FastAPI endpoints for `/pest-control/*`, `/units/{unit_id}/pest-control/summary`, and `/sessions/{session_id}/pest-control/submit`.
+- [ ] **AC4**: RAG prompt grounding block `[UNIT PEST CONTROL & TREATMENTS]` and 5 macro variables (`api/tenant_context.py`).
+- [ ] **AC5**: Streamlit API client helpers (`app/api_utils.py`).
+- [ ] **AC6**: 3-tab Streamlit sidebar board (`🐛 Pest Control`) and 1-click session quick-report widget (`app/sidebar.py`).
+- [ ] **AC7**: Unit, model, route, RAG, client, and UI tests with >= 80% total coverage.
+- [ ] **AC8**: Version bumped to `0.62.0` and docs updated (`docs/API.md`, `README.md`, `ROADMAP.md`, `docs/PROGRESS.md`).
+- [ ] **AC9**: All local CI-parity checks and remote GitHub Actions CI workflow runs pass 100%.
+
+### Validation & CI Plan
+- `python -m ruff check api/ app/ tests/ scripts/`
+- `python -m mypy api/ app/ scripts/`
+- `python -m pytest` (enforces >= 80% coverage)
+- Secret scan regex matching `.github/workflows/ci.yml`
+- Remote GitHub Actions CI (`test` and `e2e` jobs)
+
+### Exclusions
+- External pest-vendor portal integrations or SMS reminders (local-first design, zero new dependencies).
+- Chemical SDS PDF parsing or municipal health-department e-filing (deferred to future compliance automation phase).
+
+### Micro-Task Breakdown
+- [ ] Task 1: Define v0.62.0 phase scope in `ROADMAP.md` and `docs/PROGRESS.md`.
+- [ ] Task 2: Implement `api/pest_control.py` with unit tests.
+- [ ] Task 3: Register `pest.*` webhook events and add Pydantic schemas with tests.
+- [ ] Task 4: Add FastAPI endpoints and session submission route with integration tests.
+- [ ] Task 5: Add RAG prompt grounding and macro variables with tests.
+- [ ] Task 6: Add Streamlit client API helpers with tests.
+- [ ] Task 7: Add Streamlit UI operations board and session widget with UI tests.
+- [ ] Task 8: Bump version to `0.62.0` and update documentation.
+- [ ] Task 9: Self-review, local CI-parity verification, push, remote CI green check, and Draft PR.
