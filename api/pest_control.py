@@ -143,4 +143,129 @@ def init_pest_control_tables() -> None:
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_pest_treatments_report ON pest_treatments(report_id)"
         )
+        _seed_default_pest_reports(conn)
         conn.commit()
+
+
+def _seed_default_pest_reports(conn: sqlite3.Connection) -> None:
+    """Seed deterministic pest reports and treatments when the table is empty."""
+    existing = conn.execute("SELECT COUNT(*) FROM pest_reports").fetchone()[0]
+    if existing >= MIN_SEEDED_REPORTS:
+        return
+    now = _now_iso()
+    seeds = [
+        (
+            "pst_seed_01",
+            "unit_101",
+            PestType.ANTS.value,
+            PestSeverity.MEDIUM.value,
+            PestStatus.SCHEDULED.value,
+            "Sugar ants reported near kitchen sink and pantry baseboards.",
+            "Resident (Unit 101)",
+            _date_offset_str(-3),
+            _date_offset_str(-1),
+            _date_offset_str(2),
+            1,
+            _date_offset_str(16),
+            1,
+            1,
+            "EcoShield Pest Control",
+            0.0,
+            "",
+            None,
+        ),
+        (
+            "pst_seed_02",
+            "unit_102",
+            PestType.ROACHES.value,
+            PestSeverity.HIGH.value,
+            PestStatus.FOLLOW_UP_NEEDED.value,
+            "German roach sighting behind refrigerator; initial gel treatment applied.",
+            "Maintenance Tech",
+            _date_offset_str(-14),
+            _date_offset_str(-13),
+            _date_offset_str(-10),
+            1,
+            _date_offset_str(-2),
+            1,
+            0,
+            "Apex Exterminators",
+            185.0,
+            "Initial gel baiting complete; follow-up inspection required.",
+            None,
+        ),
+        (
+            "pst_seed_03",
+            "unit_201",
+            PestType.WASPS.value,
+            PestSeverity.LOW.value,
+            PestStatus.RESOLVED.value,
+            "Small wasp nest removed from balcony railing.",
+            "Property Manager",
+            _date_offset_str(-25),
+            _date_offset_str(-24),
+            _date_offset_str(-22),
+            0,
+            None,
+            1,
+            1,
+            "EcoShield Pest Control",
+            120.0,
+            "Nest safely removed and perimeter sprayed.",
+            _date_offset_str(-20),
+        ),
+    ]
+    conn.executemany(
+        """
+        INSERT OR IGNORE INTO pest_reports (
+            id, unit_id, pest_type, severity, status, description, reported_by,
+            reported_at, inspection_date, treatment_date, follow_up_required,
+            follow_up_date, entry_notice_sent, resident_prep_confirmed,
+            vendor_name, total_treatment_cost, resolution_notes, resolved_at,
+            session_id, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+        """,
+        [(*row, now, now) for row in seeds],
+    )
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO pest_treatments (
+            id, report_id, treatment_date, method, product_used, area_treated,
+            applied_by, re_entry_hours, cost, notes, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            "trt_seed_01",
+            "pst_seed_02",
+            _date_offset_str(-10),
+            "gel_bait",
+            "Advion Cockroach Gel",
+            "Kitchen behind appliances",
+            "Apex Exterminators",
+            2,
+            185.0,
+            "Applied gel in cracks, crevices, and behind fridge.",
+            now,
+        ),
+    )
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO pest_treatments (
+            id, report_id, treatment_date, method, product_used, area_treated,
+            applied_by, re_entry_hours, cost, notes, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            "trt_seed_02",
+            "pst_seed_03",
+            _date_offset_str(-22),
+            "nest_removal",
+            "Wasp Freeze Aerosol",
+            "Exterior balcony railing",
+            "EcoShield Pest Control",
+            1,
+            120.0,
+            "Removed nest and applied residual barrier.",
+            now,
+        ),
+    )
