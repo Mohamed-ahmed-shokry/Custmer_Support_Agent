@@ -21,7 +21,7 @@ Deliver an end-to-end Pest Control, Treatment Schedules & Extermination Complian
   - Full test coverage across engine, models, routes, RAG context, API client, and UI with >= 80% total coverage.
 - [x] **AC8: Version Bump & Documentation Updates**
   - Version bumped to `0.62.0` in `pyproject.toml` and `api/settings.py`; docs updated in `docs/API.md`, `README.md`, `ROADMAP.md`, and `docs/PROGRESS.md`.
-- [ ] **AC9: 100% Green CI Parity & Remote Actions Pass**
+- [x] **AC9: 100% Green CI Parity & Remote Actions Pass**
   - Ruff, mypy, secret scan, pytest coverage, and remote GitHub Actions CI green on `HEAD`.
 
 ## Micro-Task Execution Checklist
@@ -34,7 +34,7 @@ Deliver an end-to-end Pest Control, Treatment Schedules & Extermination Complian
 - [x] Task 6: Implement Streamlit client API helpers in `app/api_utils.py` with tests.
 - [x] Task 7: Implement Streamlit UI operations board and session widget in `app/sidebar.py` with UI tests.
 - [x] Task 8: Version bump to `0.62.0` and update documentation.
-- [ ] Task 9: Final self-review, local CI-parity verification, remote CI green check, and Draft PR delivery.
+- [x] Task 9: Final self-review, local CI-parity verification, remote CI green check, and Draft PR delivery.
 
 ## Decision Log
 - **D1: Branching from `phase/v0.61.0-assets-warranties` (`4a22d06`)**: PR #33 (`v0.61.0`) is open as a Draft PR with green CI (`#52159372938`). Branching `phase/v0.62.0-pest-control-compliance` from it preserves sequential versioning (`0.61.0 -> 0.62.0`) without modifying PR #33.
@@ -46,3 +46,11 @@ Deliver an end-to-end Pest Control, Treatment Schedules & Extermination Complian
 - Baseline (`phase/v0.61.0-assets-warranties` @ `4a22d06`):
   - Remote CI Run `#52159372938` (PR #33) → `success` ✅
   - `python -m ruff check api/ app/ tests/ scripts/` → exit 0 ✅
+- Final Verification (`phase/v0.62.0-pest-control-compliance` @ `f43a306`):
+  - `python -m ruff check api/ app/ tests/ scripts/` → exit 0 ✅
+  - `python -m mypy api/ app/ scripts/` → exit 0 (54 source files) ✅
+  - Secret scan regex across tracked files → 0 hits, exit 0 ✅
+  - `python -m pytest -q` → `1249 passed, 21 deselected` (Total coverage: **91.34%**, >= 80.0% required) ✅
+  - End-to-end workflow verification (`POST /pest-control` -> `POST /treatments` -> `GET /units/{id}/pest-control/summary` -> `POST /resolve` -> `GET /metrics`) → `E2E_WORKFLOW:PASS` ✅
+  - Remote GitHub Actions CI Run `#53035134854` (PR #34): `test` (4m24s) ✅, `e2e` (3m7s) ✅
+  - Draft PR: https://github.com/Mohamed-ahmed-shokry/Custmer_Support_Agent/pull/34
