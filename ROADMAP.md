@@ -2810,7 +2810,7 @@ one) and automatic repair-vs-replace recommendations based on cumulative repair 
 
 ---
 
-## v0.62.0 — Pest Control, Treatment Schedules & Extermination Compliance Engine (IN PROGRESS)
+## v0.62.0 — Pest Control, Treatment Schedules & Extermination Compliance Engine (COMPLETED)
 
 Deliver an end-to-end Pest Control, Treatment Schedules & Extermination Compliance Engine (`api/pest_control.py`) integrated with FastAPI, conversational RAG grounding, template macros, real-time webhooks, and the Streamlit operations hub.
 
@@ -2832,7 +2832,7 @@ Via the API and Streamlit UI, property managers and maintenance teams can:
 - [x] **AC6**: 3-tab Streamlit sidebar board (`🐛 Pest Control`) and 1-click session quick-report widget (`app/sidebar.py`).
 - [x] **AC7**: Unit, model, route, RAG, client, and UI tests with >= 80% total coverage.
 - [x] **AC8**: Version bumped to `0.62.0` and docs updated (`docs/API.md`, `README.md`, `ROADMAP.md`, `docs/PROGRESS.md`).
-- [ ] **AC9**: All local CI-parity checks and remote GitHub Actions CI workflow runs pass 100%.
+- [x] **AC9**: All local CI-parity checks and remote GitHub Actions CI workflow runs pass 100%.
 
 ### Validation & CI Plan
 - `python -m ruff check api/ app/ tests/ scripts/`
@@ -2854,4 +2854,4 @@ Via the API and Streamlit UI, property managers and maintenance teams can:
 - [x] Task 6: Add Streamlit client API helpers with tests.
 - [x] Task 7: Add Streamlit UI operations board and session widget with UI tests.
 - [x] Task 8: Bump version to `0.62.0` and update documentation.
-- [ ] Task 9: Self-review, local CI-parity verification, push, remote CI green check, and Draft PR.
+- [x] Task 9: Self-review, local CI-parity verification, push, remote CI green check, and Draft PR.
