@@ -448,3 +448,78 @@ def list_pest_reports(
                 continue
             results.append(item)
     return results
+
+
+def _normalize_report_update(key: str, raw_value: Any) -> Any:
+    if key == "pest_type":
+        return _validate_enum(str(raw_value), PestType, "pest_type")
+    if key == "severity":
+        return _validate_enum(str(raw_value), PestSeverity, "severity")
+    if key == "status":
+        return _validate_enum(str(raw_value), PestStatus, "status")
+    if key in {"follow_up_required", "entry_notice_sent", "resident_prep_confirmed"}:
+        return int(bool(raw_value))
+    if isinstance(raw_value, str):
+        return raw_value.strip()
+    return raw_value
+
+
+_UPDATABLE_FIELDS = {
+    "pest_type",
+    "severity",
+    "status",
+    "description",
+    "inspection_date",
+    "treatment_date",
+    "follow_up_required",
+    "follow_up_date",
+    "entry_notice_sent",
+    "resident_prep_confirmed",
+    "vendor_name",
+    "resolution_notes",
+}
+
+
+def update_pest_report(report_id: str, **updates: Any) -> dict[str, Any] | None:
+    """Update mutable fields on a pest report and emit pest.updated webhook."""
+    existing = get_pest_report(report_id)
+    if not existing:
+        return None
+    set_clauses: list[str] = []
+    params: list[Any] = []
+    for key, raw_value in updates.items():
+        if key not in _UPDATABLE_FIELDS or raw_value is None:
+            continue
+        set_clauses.append(f"{key} = ?")
+        params.append(_normalize_report_update(key, raw_value))
+    if not set_clauses:
+        return existing
+    if "status" in updates and updates["status"] == PestStatus.SCHEDULED.value:
+        event = "pest.scheduled"
+    else:
+        event = "pest.updated"
+    set_clauses.append("updated_at = ?")
+    params.append(_now_iso())
+    params.append(report_id)
+    with _get_conn() as conn:
+        conn.execute(f"UPDATE pest_reports SET {', '.join(set_clauses)} WHERE id = ?", params)
+        conn.commit()
+    updated = get_pest_report(report_id)
+    if updated:
+        webhooks.dispatch_event(
+            event,
+            {
+                "report_id": report_id,
+                "unit_id": updated["unit_id"],
+                "status": updated["status"],
+            },
+        )
+    return updated
+
+
+def delete_pest_report(report_id: str) -> bool:
+    """Delete a pest control report (cascades treatments)."""
+    with _get_conn() as conn:
+        cur = conn.execute("DELETE FROM pest_reports WHERE id = ?", (report_id,))
+        conn.commit()
+    return cur.rowcount > 0
