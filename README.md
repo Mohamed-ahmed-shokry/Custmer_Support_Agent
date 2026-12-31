@@ -340,3 +340,12 @@ document-upload tests self-skip when the configured model/embeddings are
 unreachable (e.g. an OpenAI key without credits), so the suite stays green on
 a credit-less machine and keyless CI; set `OPENAI_API_KEY` to actually run the
 model-backed paths. `make test-e2e` runs the same command.
+
+
+## What's New in v0.62.0 — Pest Control, Treatment Schedules & Extermination Compliance
+
+- **Core Engine (`api/pest_control.py`)**: Track unit pest reports (`pest_reports`) and itemized treatments (`pest_treatments`) with lifecycle states (`reported` → `inspecting` → `scheduled` → `treated` → `follow_up_needed` → `resolved` / `cancelled`), automatic treatment cost rollups, overdue follow-up detection, and entry-notice compliance KPIs.
+- **Webhooks & Schemas**: 6 `pest.*` webhook events (`pest.reported`, `pest.updated`, `pest.scheduled`, `pest.treated`, `pest.follow_up_overdue`, `pest.resolved`) and 12 Pydantic request/response models.
+- **FastAPI Endpoints**: Full CRUD + treatment/resolve/cancel workflows under `/pest-control/*`, `/units/{unit_id}/pest-control/summary`, and 1-click session submission at `/sessions/{session_id}/pest-control/submit`.
+- **RAG Grounding & Macros**: `[UNIT PEST CONTROL & TREATMENTS]` context block plus 5 macro variables (`{pest_open_count}`, `{pest_critical_count}`, `{pest_follow_up_count}`, `{pest_next_treatment_date}`, `{pest_last_resolved_date}`).
+- **Streamlit UI**: 3-tab `🐛 Pest Control` sidebar board (`Active Reports`, `New Report`, `Compliance KPIs`) and 1-click `🐛 Quick Pest Report` session widget.
