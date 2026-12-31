@@ -381,12 +381,15 @@ from api.pydantic_models import (
     PaymentPlanInstallmentRequest,
     PaymentPlanItem,
     PaymentPlanListResponse,
+    PestCancelRequest,
     PestDeleteResponse,
     PestMetricsResponse,
     PestReportCreateRequest,
     PestReportItem,
     PestReportListResponse,
     PestReportUpdateRequest,
+    PestResolveRequest,
+    PestTreatmentCreateRequest,
     PetCreateRequest,
     PetIncidentCreateRequest,
     PetIncidentItem,
@@ -468,6 +471,7 @@ from api.pydantic_models import (
     SessionIssueVisitorPassRequest,
     SessionMacroSuggestionsResponse,
     SessionOpenDepositDisputeRequest,
+    SessionPestSubmitRequest,
     SessionRecordMeterReadingRequest,
     SessionRegisterPetRequest,
     SessionReportLostFobRequest,
@@ -10946,3 +10950,68 @@ def delete_pest_report_route(report_id: str):
 def get_unit_pest_summary_route(unit_id: str):
     """Retrieve pest control summary for a single unit."""
     return UnitPestSummaryResponse(**pest_control.get_unit_pest_summary(unit_id))
+
+
+@app.post("/pest-control/{report_id}/treatments", response_model=PestReportItem)
+def log_pest_treatment_route(report_id: str, request: PestTreatmentCreateRequest):
+    """Log an extermination treatment against a pest control report."""
+    try:
+        updated = pest_control.log_pest_treatment(
+            report_id=report_id,
+            treatment_date=request.treatment_date,
+            method=request.method,
+            product_used=request.product_used,
+            area_treated=request.area_treated,
+            applied_by=request.applied_by,
+            re_entry_hours=request.re_entry_hours,
+            cost=request.cost,
+            follow_up_required=request.follow_up_required,
+            follow_up_date=request.follow_up_date,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Pest report not found: {report_id}")
+    return PestReportItem(**updated)
+
+
+@app.post("/pest-control/{report_id}/resolve", response_model=PestReportItem)
+def resolve_pest_report_route(report_id: str, request: PestResolveRequest):
+    """Mark a pest control report as resolved."""
+    updated = pest_control.resolve_pest_report(
+        report_id, resolution_notes=request.resolution_notes
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Pest report not found: {report_id}")
+    return PestReportItem(**updated)
+
+
+@app.post("/pest-control/{report_id}/cancel", response_model=PestReportItem)
+def cancel_pest_report_route(report_id: str, request: PestCancelRequest):
+    """Cancel a pest control report."""
+    updated = pest_control.cancel_pest_report(report_id, reason=request.reason)
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Pest report not found: {report_id}")
+    return PestReportItem(**updated)
+
+
+@app.post(
+    "/sessions/{session_id}/pest-control/submit",
+    response_model=PestReportItem,
+    status_code=201,
+)
+def session_submit_pest_report_route(session_id: str, request: SessionPestSubmitRequest):
+    """1-click pest control report submission from an active support session."""
+    try:
+        created = pest_control.create_pest_report(
+            unit_id=request.unit_id,
+            pest_type=request.pest_type,
+            severity=request.severity,
+            description=request.description,
+            reported_by=request.reported_by,
+            session_id=session_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return PestReportItem(**created)
