@@ -523,3 +523,96 @@ def delete_pest_report(report_id: str) -> bool:
         cur = conn.execute("DELETE FROM pest_reports WHERE id = ?", (report_id,))
         conn.commit()
     return cur.rowcount > 0
+
+
+def log_pest_treatment(  # noqa: PLR0913, PLR0917
+    report_id: str,
+    treatment_date: str | None = None,
+    method: str = "spray",
+    product_used: str = "",
+    area_treated: str = "",
+    applied_by: str = "",
+    re_entry_hours: int = 4,
+    cost: float = 0.0,
+    follow_up_required: bool = False,
+    follow_up_date: str | None = None,
+    notes: str = "",
+) -> dict[str, Any] | None:
+    """Log an extermination treatment, roll up cost, and update report status."""
+    existing = get_pest_report(report_id)
+    if not existing:
+        return None
+    if cost < 0:
+        raise ValueError("cost cannot be negative")
+    if re_entry_hours < 0:
+        raise ValueError("re_entry_hours cannot be negative")
+    treatment_id = _generate_treatment_id()
+    t_date = treatment_date.strip() if treatment_date and treatment_date.strip() else (
+        _today().isoformat()
+    )
+    now = _now_iso()
+    new_status = (
+        PestStatus.FOLLOW_UP_NEEDED.value if follow_up_required else PestStatus.TREATED.value
+    )
+    with _get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO pest_treatments (
+                id, report_id, treatment_date, method, product_used, area_treated,
+                applied_by, re_entry_hours, cost, notes, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                treatment_id,
+                report_id,
+                t_date,
+                method.strip() or "spray",
+                product_used.strip(),
+                area_treated.strip(),
+                applied_by.strip(),
+                int(re_entry_hours),
+                float(cost),
+                notes.strip(),
+                now,
+            ),
+        )
+        total_row = conn.execute(
+            "SELECT COALESCE(SUM(cost), 0.0) FROM pest_treatments WHERE report_id = ?",
+            (report_id,),
+        ).fetchone()
+        new_total = float(total_row[0]) if total_row else 0.0
+        conn.execute(
+            """
+            UPDATE pest_reports
+            SET total_treatment_cost = ?, treatment_date = ?, status = ?,
+                follow_up_required = ?, follow_up_date = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                new_total,
+                t_date,
+                new_status,
+                int(follow_up_required),
+                follow_up_date if follow_up_required else existing["follow_up_date"],
+                now,
+                report_id,
+            ),
+        )
+        conn.commit()
+    updated = get_pest_report(report_id)
+    if updated:
+        webhooks.dispatch_event(
+            "pest.treated",
+            {
+                "report_id": report_id,
+                "treatment_id": treatment_id,
+                "unit_id": updated["unit_id"],
+                "total_treatment_cost": updated["total_treatment_cost"],
+            },
+        )
+        if updated["is_follow_up_overdue"]:
+            webhooks.dispatch_event(
+                "pest.follow_up_overdue",
+                {"report_id": report_id, "unit_id": updated["unit_id"]},
+            )
+    return updated
