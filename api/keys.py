@@ -116,4 +116,83 @@ def init_keys_tables() -> None:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_key_inventory_type ON key_inventory(key_type)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_key_inventory_status ON key_inventory(status)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_key_checkouts_key ON key_checkouts(key_id)")
+        _seed_default_keys(conn)
         conn.commit()
+
+
+def _seed_default_keys(conn: sqlite3.Connection) -> None:
+    """Seed deterministic physical keys and checkout logs when empty."""
+    existing = conn.execute("SELECT COUNT(*) FROM key_inventory").fetchone()[0]
+    if existing >= MIN_SEEDED_KEYS:
+        return
+    now = _now_iso()
+    seeds = [
+        (
+            "key_seed_01",
+            "unit_101",
+            "K-101-A",
+            KeyType.UNIT.value,
+            KeyStatus.AVAILABLE.value,
+            "KW1-88421",
+            "Office Board A-1",
+            "",
+            0,
+            0.0,
+            "Primary spare unit key.",
+        ),
+        (
+            "key_seed_02",
+            "unit_102",
+            "K-102-M",
+            KeyType.MASTER.value,
+            KeyStatus.CHECKED_OUT.value,
+            "SC1-00102",
+            "Safe Box M-1",
+            "Apex Plumbing",
+            0,
+            0.0,
+            "Checked out for riser inspection.",
+        ),
+        (
+            "key_seed_03",
+            "unit_201",
+            "K-201-S",
+            KeyType.STORAGE.value,
+            KeyStatus.REKEY_PENDING.value,
+            "KW1-90210",
+            "Lockbox West-3",
+            "",
+            1,
+            0.0,
+            "Reported lost by departing resident; rekey scheduled.",
+        ),
+    ]
+    conn.executemany(
+        """
+        INSERT OR IGNORE INTO key_inventory (
+            id, unit_id, key_tag, key_type, status, serial_ref, lockbox_location,
+            current_holder, rekey_required, rekey_cost, notes, session_id,
+            created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+        """,
+        [(*row, now, now) for row in seeds],
+    )
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO key_checkouts (
+            id, key_id, borrower_name, borrower_role, purpose,
+            checked_out_at, due_date, returned_at, notes, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+        """,
+        (
+            "kco_seed_01",
+            "key_seed_02",
+            "Apex Plumbing",
+            "vendor",
+            "Emergency valve inspection",
+            _date_offset_str(-4),
+            _date_offset_str(-1),
+            "Vendor notified to return master key.",
+            now,
+        ),
+    )
