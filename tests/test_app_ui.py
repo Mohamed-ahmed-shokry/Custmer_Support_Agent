@@ -6249,3 +6249,57 @@ def test_session_key_widget_ui(monkeypatch):
     tenant = {"id": "tenant_1", "first_name": "Sarah", "unit_id": "unit_101"}
     sidebar._render_session_key_widget("sess_key_ui", tenant)
     assert fake_st.errors == []
+
+
+def test_waste_board_ui(monkeypatch):
+    """Verify rendering of 3-tab Waste & Recycling sidebar operations board."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(sidebar, "st", fake_st)
+
+    monkeypatch.setattr(
+        sidebar,
+        "list_waste_requests_api",
+        lambda: {
+            "requests": [
+                {
+                    "id": "wst_1",
+                    "unit_id": "unit_101",
+                    "category": "bulk_pickup",
+                    "status": "scheduled",
+                    "is_pickup_overdue": False,
+                },
+                {
+                    "id": "wst_2",
+                    "unit_id": "unit_102",
+                    "category": "contamination",
+                    "status": "fined",
+                    "is_pickup_overdue": True,
+                },
+            ],
+            "total": 2,
+        },
+    )
+    monkeypatch.setattr(
+        sidebar,
+        "get_waste_metrics_api",
+        lambda: {
+            "open_requests": 2,
+            "active_violations": 1,
+            "overdue_pickups": 1,
+            "total_disposal_fees": 80.0,
+            "total_fines": 50.0,
+        },
+    )
+
+    sidebar._render_waste_board()
+    assert fake_st.errors == []
+
+
+def test_session_waste_widget_ui(monkeypatch):
+    """Verify rendering of 1-click resident session quick waste/bulk pickup widget."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(sidebar, "st", fake_st)
+
+    tenant = {"id": "tenant_1", "first_name": "Sarah", "unit_id": "unit_101"}
+    sidebar._render_session_waste_widget("sess_waste_ui", tenant)
+    assert fake_st.errors == []
