@@ -295,11 +295,15 @@ from api.pydantic_models import (
     IntercomDirectoryListResponse,
     IntercomDirectoryResponse,
     IntercomDirectoryUpdateRequest,
+    KeyCheckoutRequest,
     KeyCreateRequest,
     KeyDeleteResponse,
     KeyItem,
     KeyListResponse,
+    KeyLostRequest,
     KeyMetricsResponse,
+    KeyRekeyRequest,
+    KeyReturnRequest,
     KeyUpdateRequest,
     KnowledgeArticleCreateRequest,
     KnowledgeArticleItem,
@@ -476,6 +480,7 @@ from api.pydantic_models import (
     SessionIntakePackageRequest,
     SessionIssueViolationNoticeRequest,
     SessionIssueVisitorPassRequest,
+    SessionKeyLostRequest,
     SessionMacroSuggestionsResponse,
     SessionOpenDepositDisputeRequest,
     SessionPestSubmitRequest,
@@ -11106,3 +11111,75 @@ def delete_key_route(key_id: str):
 def get_unit_keys_summary_route(unit_id: str):
     """Retrieve physical key and lockbox summary for a single unit."""
     return UnitKeysSummaryResponse(**keys.get_unit_keys_summary(unit_id))
+
+
+@app.post("/keys/{key_id}/checkout", response_model=KeyItem)
+def checkout_key_route(key_id: str, request: KeyCheckoutRequest):
+    """Check out a physical key with chain-of-custody tracking."""
+    try:
+        updated = keys.checkout_key(
+            key_id=key_id,
+            borrower_name=request.borrower_name,
+            borrower_role=request.borrower_role,
+            purpose=request.purpose,
+            due_date=request.due_date,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Key not found: {key_id}")
+    return KeyItem(**updated)
+
+
+@app.post("/keys/{key_id}/return", response_model=KeyItem)
+def return_key_route(key_id: str, request: KeyReturnRequest):
+    """Return a checked-out key."""
+    updated = keys.return_key(key_id, notes=request.notes)
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Key not found: {key_id}")
+    return KeyItem(**updated)
+
+
+@app.post("/keys/{key_id}/report-lost", response_model=KeyItem)
+def report_key_lost_route(key_id: str, request: KeyLostRequest):
+    """Report a key as lost and flag rekey requirement if rekeyable."""
+    updated = keys.report_key_lost(key_id, notes=request.notes)
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Key not found: {key_id}")
+    return KeyItem(**updated)
+
+
+@app.post("/keys/{key_id}/rekey", response_model=KeyItem)
+def complete_rekey_route(key_id: str, request: KeyRekeyRequest):
+    """Complete a pending rekeying operation and record cost."""
+    try:
+        updated = keys.complete_rekey(
+            key_id=key_id,
+            rekey_cost=request.rekey_cost,
+            new_serial_ref=request.new_serial_ref,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Key not found: {key_id}")
+    return KeyItem(**updated)
+
+
+@app.post("/sessions/{session_id}/keys/report-lost", response_model=KeyItem, status_code=201)
+def session_report_lost_key_route(session_id: str, request: SessionKeyLostRequest):
+    """1-click lost key report from an active resident support session."""
+    try:
+        created = keys.create_key(
+            unit_id=request.unit_id,
+            key_tag=request.key_tag,
+            key_type=request.key_type,
+            notes=request.notes,
+            session_id=session_id,
+        )
+        lost = keys.report_key_lost(created["id"], notes=request.notes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    assert lost is not None
+    return KeyItem(**lost)
