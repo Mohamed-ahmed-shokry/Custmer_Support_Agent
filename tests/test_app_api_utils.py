@@ -4760,3 +4760,188 @@ def test_assets_client_api_utils_errors(monkeypatch):
     assert api_utils.decommission_asset_api("ast_1") is None
     assert api_utils.get_unit_assets_summary_api("unit_4b") is None
     assert api_utils.session_submit_asset_api("s1", {}) is None
+
+
+def test_pest_control_client_api_utils(monkeypatch):
+    """Verify happy-path calls for all pest control API helpers."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(api_utils, "st", fake_st)
+
+    routes = {
+        ("get", "/pest-control/metrics"): (200, {"total_reports": 3}),
+        ("get", "/pest-control"): (200, {"reports": [], "total": 1}),
+        ("post", "/pest-control"): (201, {"id": "pst_new"}),
+        ("patch", "/pest-control/pst_1"): (200, {"status": "scheduled"}),
+        ("delete", "/pest-control/pst_1"): (200, {"deleted": True}),
+        ("post", "/pest-control/pst_1/treatments"): (200, {"status": "treated"}),
+        ("post", "/pest-control/pst_1/resolve"): (200, {"status": "resolved"}),
+        ("post", "/pest-control/pst_1/cancel"): (200, {"status": "cancelled"}),
+        ("get", "/units/unit_101/pest-control/summary"): (200, {"open_reports": 1}),
+        ("post", "/sessions/s1/pest-control/submit"): (201, {"id": "pst_sess"}),
+    }
+
+    class FakePestRequests:
+        def get(self, url, **kwargs):
+            for (method, path), (code, data) in routes.items():
+                if method == "get" and url.endswith(path):
+                    return FakeResponse(code, data)
+            return FakeResponse(404, {})
+
+        def post(self, url, **kwargs):
+            for (method, path), (code, data) in routes.items():
+                if method == "post" and url.endswith(path):
+                    return FakeResponse(code, data)
+            return FakeResponse(404, {})
+
+        def patch(self, url, **kwargs):
+            for (method, path), (code, data) in routes.items():
+                if method == "patch" and url.endswith(path):
+                    return FakeResponse(code, data)
+            return FakeResponse(404, {})
+
+        def delete(self, url, **kwargs):
+            for (method, path), (code, data) in routes.items():
+                if method == "delete" and url.endswith(path):
+                    return FakeResponse(code, data)
+            return FakeResponse(404, {})
+
+    monkeypatch.setattr(api_utils, "requests", FakePestRequests())
+
+    expected_total = 3
+    assert api_utils.get_pest_metrics_api()["total_reports"] == expected_total
+    assert (
+        api_utils.list_pest_reports_api(
+            unit_id="unit_101",
+            status="reported",
+            severity="high",
+            pest_type="ants",
+            overdue_only=True,
+        )["total"]
+        == 1
+    )
+    assert api_utils.create_pest_report_api({"unit_id": "unit_101"})["id"] == "pst_new"
+    assert api_utils.update_pest_report_api("pst_1", {"status": "scheduled"})["status"] == (
+        "scheduled"
+    )
+    assert api_utils.delete_pest_report_api("pst_1")["deleted"] is True
+    assert api_utils.log_pest_treatment_api("pst_1", {"cost": 100.0})["status"] == "treated"
+    assert api_utils.resolve_pest_report_api("pst_1")["status"] == "resolved"
+    assert api_utils.cancel_pest_report_api("pst_1")["status"] == "cancelled"
+    assert api_utils.get_unit_pest_summary_api("unit_101")["open_reports"] == 1
+    assert api_utils.session_submit_pest_report_api("s1", {"unit_id": "unit_101"})["id"] == (
+        "pst_sess"
+    )
+
+
+def test_pest_control_client_api_utils_errors(monkeypatch):
+    """Verify error handling and network exceptions in pest control API helpers."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(api_utils, "st", fake_st)
+    monkeypatch.setattr(api_utils, "requests", BoomRequests())
+
+    assert api_utils.get_pest_metrics_api() is None
+    assert api_utils.list_pest_reports_api() is None
+    assert api_utils.create_pest_report_api({}) is None
+    assert api_utils.update_pest_report_api("pst_1", {}) is None
+    assert api_utils.delete_pest_report_api("pst_1") is None
+    assert api_utils.log_pest_treatment_api("pst_1", {}) is None
+    assert api_utils.resolve_pest_report_api("pst_1") is None
+    assert api_utils.cancel_pest_report_api("pst_1") is None
+    assert api_utils.get_unit_pest_summary_api("unit_101") is None
+    assert api_utils.session_submit_pest_report_api("s1", {}) is None
+
+
+def test_keys_client_api_utils(monkeypatch):
+    """Verify happy-path calls for all key inventory API helpers."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(api_utils, "st", fake_st)
+
+    routes = {
+        ("get", "/keys/metrics"): (200, {"total_keys": 3}),
+        ("get", "/keys"): (200, {"keys": [], "total": 1}),
+        ("post", "/keys"): (201, {"id": "key_new"}),
+        ("patch", "/keys/key_1"): (200, {"lockbox_location": "Board B-1"}),
+        ("delete", "/keys/key_1"): (200, {"deleted": True}),
+        ("post", "/keys/key_1/checkout"): (200, {"status": "checked_out"}),
+        ("post", "/keys/key_1/return"): (200, {"status": "available"}),
+        ("post", "/keys/key_1/report-lost"): (200, {"status": "rekey_pending"}),
+        ("post", "/keys/key_1/rekey"): (200, {"status": "available"}),
+        ("get", "/units/unit_101/keys/summary"): (200, {"total_keys": 1}),
+        ("post", "/sessions/s1/keys/report-lost"): (201, {"id": "key_sess"}),
+    }
+
+    class FakeKeyRequests:
+        def get(self, url, **kwargs):
+            for (method, path), (code, data) in routes.items():
+                if method == "get" and url.endswith(path):
+                    return FakeResponse(code, data)
+            return FakeResponse(404, {})
+
+        def post(self, url, **kwargs):
+            for (method, path), (code, data) in routes.items():
+                if method == "post" and url.endswith(path):
+                    return FakeResponse(code, data)
+            return FakeResponse(404, {})
+
+        def patch(self, url, **kwargs):
+            for (method, path), (code, data) in routes.items():
+                if method == "patch" and url.endswith(path):
+                    return FakeResponse(code, data)
+            return FakeResponse(404, {})
+
+        def delete(self, url, **kwargs):
+            for (method, path), (code, data) in routes.items():
+                if method == "delete" and url.endswith(path):
+                    return FakeResponse(code, data)
+            return FakeResponse(404, {})
+
+    monkeypatch.setattr(api_utils, "requests", FakeKeyRequests())
+
+    expected_total = 3
+    assert api_utils.get_key_metrics_api()["total_keys"] == expected_total
+    assert (
+        api_utils.list_keys_api(
+            unit_id="unit_101",
+            key_type="unit",
+            status="available",
+            overdue_only=True,
+        )["total"]
+        == 1
+    )
+    assert api_utils.create_key_api({"unit_id": "unit_101", "key_tag": "K-1"})["id"] == "key_new"
+    assert api_utils.update_key_api("key_1", {"lockbox_location": "Board B-1"})[
+        "lockbox_location"
+    ] == "Board B-1"
+    assert api_utils.delete_key_api("key_1")["deleted"] is True
+    assert api_utils.checkout_key_api("key_1", {"borrower_name": "Alex"})["status"] == (
+        "checked_out"
+    )
+    assert api_utils.return_key_api("key_1")["status"] == "available"
+    assert api_utils.report_key_lost_api("key_1")["status"] == "rekey_pending"
+    assert api_utils.complete_rekey_api("key_1", {"rekey_cost": 90.0})["status"] == "available"
+    assert api_utils.get_unit_keys_summary_api("unit_101")["total_keys"] == 1
+    assert (
+        api_utils.session_report_lost_key_api("s1", {"unit_id": "unit_101", "key_tag": "K-1"})[
+            "id"
+        ]
+        == "key_sess"
+    )
+
+
+def test_keys_client_api_utils_errors(monkeypatch):
+    """Verify error handling and network exceptions in key inventory API helpers."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(api_utils, "st", fake_st)
+    monkeypatch.setattr(api_utils, "requests", BoomRequests())
+
+    assert api_utils.get_key_metrics_api() is None
+    assert api_utils.list_keys_api() is None
+    assert api_utils.create_key_api({}) is None
+    assert api_utils.update_key_api("key_1", {}) is None
+    assert api_utils.delete_key_api("key_1") is None
+    assert api_utils.checkout_key_api("key_1", {}) is None
+    assert api_utils.return_key_api("key_1") is None
+    assert api_utils.report_key_lost_api("key_1") is None
+    assert api_utils.complete_rekey_api("key_1") is None
+    assert api_utils.get_unit_keys_summary_api("unit_101") is None
+    assert api_utils.session_report_lost_key_api("s1", {}) is None

@@ -399,6 +399,18 @@ VALID_WEBHOOK_EVENTS = {
     "asset.warranty_expiring",
     "asset.flagged_replacement",
     "asset.decommissioned",
+    "pest.reported",
+    "pest.updated",
+    "pest.scheduled",
+    "pest.treated",
+    "pest.follow_up_overdue",
+    "pest.resolved",
+    "key.created",
+    "key.updated",
+    "key.checked_out",
+    "key.returned",
+    "key.lost",
+    "key.rekeyed",
 }
 
 _CREATE_KNOWLEDGE_GAPS_TABLE = (

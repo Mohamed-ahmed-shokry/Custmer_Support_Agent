@@ -5985,3 +5985,257 @@ class AssetMetricsResponse(BaseModel):
     total_repair_cost: float = 0.0
     by_category: dict[str, int] = Field(default_factory=dict)
     by_condition: dict[str, int] = Field(default_factory=dict)
+
+
+# --- Pest Control & Extermination Compliance (v0.62.0) ---
+
+
+class PestReportCreateRequest(BaseModel):
+    unit_id: str = Field(..., min_length=1)
+    pest_type: str = "other"
+    severity: str = "medium"
+    description: str = ""
+    reported_by: str = ""
+    inspection_date: str | None = None
+    treatment_date: str | None = None
+    follow_up_required: bool = False
+    follow_up_date: str | None = None
+    entry_notice_sent: bool = False
+    resident_prep_confirmed: bool = False
+    vendor_name: str = ""
+    session_id: str | None = None
+
+
+class PestReportUpdateRequest(BaseModel):
+    pest_type: str | None = None
+    severity: str | None = None
+    status: str | None = None
+    description: str | None = None
+    inspection_date: str | None = None
+    treatment_date: str | None = None
+    follow_up_required: bool | None = None
+    follow_up_date: str | None = None
+    entry_notice_sent: bool | None = None
+    resident_prep_confirmed: bool | None = None
+    vendor_name: str | None = None
+    resolution_notes: str | None = None
+
+
+class PestTreatmentCreateRequest(BaseModel):
+    treatment_date: str | None = None
+    method: str = "spray"
+    product_used: str = ""
+    area_treated: str = ""
+    applied_by: str = ""
+    re_entry_hours: int = Field(default=4, ge=0)
+    cost: float = Field(default=0.0, ge=0.0)
+    follow_up_required: bool = False
+    follow_up_date: str | None = None
+    notes: str = ""
+
+
+class PestResolveRequest(BaseModel):
+    resolution_notes: str = ""
+
+
+class PestCancelRequest(BaseModel):
+    reason: str = ""
+
+
+class SessionPestSubmitRequest(BaseModel):
+    unit_id: str = Field(..., min_length=1)
+    pest_type: str = "other"
+    severity: str = "medium"
+    description: str = ""
+    reported_by: str = "Resident"
+
+
+class PestTreatmentItem(BaseModel):
+    id: str
+    report_id: str
+    treatment_date: str
+    method: str = "spray"
+    product_used: str = ""
+    area_treated: str = ""
+    applied_by: str = ""
+    re_entry_hours: int = 4
+    cost: float = 0.0
+    notes: str = ""
+    created_at: str
+
+
+class PestReportItem(BaseModel):
+    id: str
+    unit_id: str
+    pest_type: str = "other"
+    severity: str = "medium"
+    status: str = "reported"
+    description: str = ""
+    reported_by: str = ""
+    reported_at: str
+    inspection_date: str | None = None
+    treatment_date: str | None = None
+    follow_up_required: bool = False
+    follow_up_date: str | None = None
+    is_follow_up_overdue: bool = False
+    entry_notice_sent: bool = False
+    resident_prep_confirmed: bool = False
+    vendor_name: str = ""
+    total_treatment_cost: float = 0.0
+    resolution_notes: str = ""
+    resolved_at: str | None = None
+    session_id: str | None = None
+    treatments: list[PestTreatmentItem] = Field(default_factory=list)
+    created_at: str
+    updated_at: str
+
+
+class PestReportListResponse(BaseModel):
+    reports: list[PestReportItem] = Field(default_factory=list)
+    total: int = 0
+
+
+class UnitPestSummaryResponse(BaseModel):
+    unit_id: str
+    total_reports: int = 0
+    open_reports: int = 0
+    critical_count: int = 0
+    follow_up_count: int = 0
+    overdue_follow_ups: int = 0
+    next_treatment_date: str | None = None
+    last_resolved_date: str | None = None
+    total_treatment_cost: float = 0.0
+
+
+class PestMetricsResponse(BaseModel):
+    total_reports: int = 0
+    open_reports: int = 0
+    resolved_reports: int = 0
+    critical_open_count: int = 0
+    overdue_follow_ups: int = 0
+    pending_entry_notices: int = 0
+    total_treatment_cost: float = 0.0
+    avg_resolution_days: float = 0.0
+
+
+class PestDeleteResponse(BaseModel):
+    deleted: bool
+    id: str
+
+
+# --- Key & Lockbox Inventory (v0.63.0) ---
+
+
+class KeyCreateRequest(BaseModel):
+    unit_id: str = Field(..., min_length=1)
+    key_tag: str = Field(..., min_length=1)
+    key_type: str = "unit"
+    serial_ref: str = ""
+    lockbox_location: str = ""
+    notes: str = ""
+    session_id: str | None = None
+
+
+class KeyUpdateRequest(BaseModel):
+    key_tag: str | None = None
+    key_type: str | None = None
+    status: str | None = None
+    serial_ref: str | None = None
+    lockbox_location: str | None = None
+    notes: str | None = None
+    rekey_required: bool | None = None
+    rekey_cost: float | None = Field(default=None, ge=0.0)
+
+
+class KeyCheckoutRequest(BaseModel):
+    borrower_name: str = Field(..., min_length=1)
+    borrower_role: str = "vendor"
+    purpose: str = ""
+    due_date: str | None = None
+    notes: str = ""
+
+
+class KeyReturnRequest(BaseModel):
+    notes: str = ""
+
+
+class KeyLostRequest(BaseModel):
+    notes: str = ""
+
+
+class KeyRekeyRequest(BaseModel):
+    rekey_cost: float = Field(default=0.0, ge=0.0)
+    new_serial_ref: str = ""
+    notes: str = ""
+
+
+class SessionKeyLostRequest(BaseModel):
+    unit_id: str = Field(..., min_length=1)
+    key_tag: str = Field(..., min_length=1)
+    key_type: str = "unit"
+    notes: str = ""
+
+
+class KeyCheckoutItem(BaseModel):
+    id: str
+    key_id: str
+    borrower_name: str
+    borrower_role: str = "vendor"
+    purpose: str = ""
+    checked_out_at: str
+    due_date: str | None = None
+    returned_at: str | None = None
+    is_overdue: bool = False
+    notes: str = ""
+    created_at: str
+
+
+class KeyItem(BaseModel):
+    id: str
+    unit_id: str
+    key_tag: str
+    key_type: str = "unit"
+    status: str = "available"
+    serial_ref: str = ""
+    lockbox_location: str = ""
+    current_holder: str = ""
+    rekey_required: bool = False
+    rekey_cost: float = 0.0
+    has_overdue_checkout: bool = False
+    notes: str = ""
+    session_id: str | None = None
+    checkouts: list[KeyCheckoutItem] = Field(default_factory=list)
+    created_at: str
+    updated_at: str
+
+
+class KeyListResponse(BaseModel):
+    keys: list[KeyItem] = Field(default_factory=list)
+    total: int = 0
+
+
+class UnitKeysSummaryResponse(BaseModel):
+    unit_id: str
+    total_keys: int = 0
+    available_count: int = 0
+    checked_out_count: int = 0
+    overdue_count: int = 0
+    lost_count: int = 0
+    rekey_pending_count: int = 0
+    total_rekey_cost: float = 0.0
+
+
+class KeyMetricsResponse(BaseModel):
+    total_keys: int = 0
+    master_keys_count: int = 0
+    available_count: int = 0
+    checked_out_count: int = 0
+    overdue_checkouts: int = 0
+    lost_count: int = 0
+    rekey_pending_count: int = 0
+    total_rekey_cost: float = 0.0
+
+
+class KeyDeleteResponse(BaseModel):
+    deleted: bool
+    id: str

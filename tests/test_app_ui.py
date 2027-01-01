@@ -6136,3 +6136,116 @@ def test_session_asset_widget_ui(monkeypatch):
     tenant = {"id": "tenant_1", "first_name": "Sarah", "unit_id": "unit_4b"}
     sidebar._render_session_asset_widget("sess_ast_ui", tenant)
     assert fake_st.errors == []
+
+
+def test_pest_board_ui(monkeypatch):
+    """Verify rendering of 3-tab Pest Control sidebar operations board."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(sidebar, "st", fake_st)
+
+    monkeypatch.setattr(
+        sidebar,
+        "list_pest_reports_api",
+        lambda: {
+            "reports": [
+                {
+                    "id": "pst_1",
+                    "unit_id": "unit_101",
+                    "pest_type": "ants",
+                    "severity": "medium",
+                    "status": "scheduled",
+                    "is_follow_up_overdue": False,
+                },
+                {
+                    "id": "pst_2",
+                    "unit_id": "unit_102",
+                    "pest_type": "roaches",
+                    "severity": "high",
+                    "status": "follow_up_needed",
+                    "is_follow_up_overdue": True,
+                },
+            ],
+            "total": 2,
+        },
+    )
+    monkeypatch.setattr(
+        sidebar,
+        "get_pest_metrics_api",
+        lambda: {
+            "open_reports": 2,
+            "critical_open_count": 1,
+            "overdue_follow_ups": 1,
+            "pending_entry_notices": 0,
+            "total_treatment_cost": 185.0,
+        },
+    )
+
+    sidebar._render_pest_board()
+    assert fake_st.errors == []
+
+
+def test_session_pest_widget_ui(monkeypatch):
+    """Verify rendering of 1-click resident session quick pest report widget."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(sidebar, "st", fake_st)
+
+    tenant = {"id": "tenant_1", "first_name": "Sarah", "unit_id": "unit_101"}
+    sidebar._render_session_pest_widget("sess_pest_ui", tenant)
+    assert fake_st.errors == []
+
+
+def test_keys_board_ui(monkeypatch):
+    """Verify rendering of 3-tab Keys & Lockboxes sidebar operations board."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(sidebar, "st", fake_st)
+
+    monkeypatch.setattr(
+        sidebar,
+        "list_keys_api",
+        lambda: {
+            "keys": [
+                {
+                    "id": "key_1",
+                    "unit_id": "unit_102",
+                    "key_tag": "K-102-M",
+                    "key_type": "master",
+                    "status": "checked_out",
+                    "has_overdue_checkout": True,
+                },
+                {
+                    "id": "key_2",
+                    "unit_id": "unit_201",
+                    "key_tag": "K-201-S",
+                    "key_type": "storage",
+                    "status": "rekey_pending",
+                    "has_overdue_checkout": False,
+                },
+            ],
+            "total": 2,
+        },
+    )
+    monkeypatch.setattr(
+        sidebar,
+        "get_key_metrics_api",
+        lambda: {
+            "total_keys": 3,
+            "master_keys_count": 1,
+            "checked_out_count": 1,
+            "overdue_checkouts": 1,
+            "rekey_pending_count": 1,
+            "total_rekey_cost": 125.0,
+        },
+    )
+
+    sidebar._render_keys_board()
+    assert fake_st.errors == []
+
+
+def test_session_key_widget_ui(monkeypatch):
+    """Verify rendering of 1-click resident session quick lost-key widget."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(sidebar, "st", fake_st)
+
+    tenant = {"id": "tenant_1", "first_name": "Sarah", "unit_id": "unit_101"}
+    sidebar._render_session_key_widget("sess_key_ui", tenant)
+    assert fake_st.errors == []

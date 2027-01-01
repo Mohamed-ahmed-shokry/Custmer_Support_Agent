@@ -1713,3 +1713,38 @@ Endpoints for managing vacant unit turnover pipelines, itemized trade make-ready
   - {asset_needs_attention_count}: Count of assets in 
 eeds_repair or end_of_life condition
   - {asset_latest_warranty_expiry}: Nearest upcoming warranty expiration date (YYYY-MM-DD or N/A)
+
+
+## Pest Control & Extermination Compliance (v0.62.0)
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/pest-control/metrics` | Portfolio-wide pest control and compliance KPIs |
+| `POST` | `/pest-control` | Create a new pest control report |
+| `GET` | `/pest-control` | List pest control reports (`unit_id`, `status`, `severity`, `pest_type`, `overdue_only`) |
+| `GET` | `/pest-control/{report_id}` | Retrieve a pest control report with treatment logs |
+| `PATCH` | `/pest-control/{report_id}` | Update mutable fields on a pest control report |
+| `DELETE` | `/pest-control/{report_id}` | Delete a pest control report (cascades treatments) |
+| `POST` | `/pest-control/{report_id}/treatments` | Log an extermination treatment and roll up cost |
+| `POST` | `/pest-control/{report_id}/resolve` | Mark a pest control report as resolved |
+| `POST` | `/pest-control/{report_id}/cancel` | Cancel a pest control report |
+| `GET` | `/units/{unit_id}/pest-control/summary` | Unit-scoped pest control summary |
+| `POST` | `/sessions/{session_id}/pest-control/submit` | 1-click pest report submission from a support session |
+
+
+## Key & Lockbox Inventory (v0.63.0)
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/keys/metrics` | Portfolio-wide physical key, master-key, and rekey KPIs |
+| `POST` | `/keys` | Register a new physical key or lockbox |
+| `GET` | `/keys` | List physical keys and lockboxes (`unit_id`, `key_type`, `status`, `overdue_only`) |
+| `GET` | `/keys/{key_id}` | Retrieve a key record with checkout audit history |
+| `PATCH` | `/keys/{key_id}` | Update mutable fields on a key record |
+| `DELETE` | `/keys/{key_id}` | Delete a key record (cascades checkouts) |
+| `POST` | `/keys/{key_id}/checkout` | Check out a key with borrower & due-date audit trail |
+| `POST` | `/keys/{key_id}/return` | Return a checked-out key |
+| `POST` | `/keys/{key_id}/report-lost` | Report a key lost and auto-flag rekey for rekeyable types |
+| `POST` | `/keys/{key_id}/rekey` | Complete a pending rekey and record cost |
+| `GET` | `/units/{unit_id}/keys/summary` | Unit-scoped physical key & lockbox summary |
+| `POST` | `/sessions/{session_id}/keys/report-lost` | 1-click lost key report from a support session |

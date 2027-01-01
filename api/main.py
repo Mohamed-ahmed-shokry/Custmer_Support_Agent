@@ -27,6 +27,7 @@ from api import (
     incidents,
     inspections,
     insurance,
+    keys,
     knowledge_base,
     lease_renewals,
     leasing_crm,
@@ -36,6 +37,7 @@ from api import (
     owner_portal,
     packages,
     parking,
+    pest_control,
     pets,
     preventative_maintenance,
     security_deposits,
@@ -293,6 +295,16 @@ from api.pydantic_models import (
     IntercomDirectoryListResponse,
     IntercomDirectoryResponse,
     IntercomDirectoryUpdateRequest,
+    KeyCheckoutRequest,
+    KeyCreateRequest,
+    KeyDeleteResponse,
+    KeyItem,
+    KeyListResponse,
+    KeyLostRequest,
+    KeyMetricsResponse,
+    KeyRekeyRequest,
+    KeyReturnRequest,
+    KeyUpdateRequest,
     KnowledgeArticleCreateRequest,
     KnowledgeArticleItem,
     KnowledgeArticleListResponse,
@@ -380,6 +392,15 @@ from api.pydantic_models import (
     PaymentPlanInstallmentRequest,
     PaymentPlanItem,
     PaymentPlanListResponse,
+    PestCancelRequest,
+    PestDeleteResponse,
+    PestMetricsResponse,
+    PestReportCreateRequest,
+    PestReportItem,
+    PestReportListResponse,
+    PestReportUpdateRequest,
+    PestResolveRequest,
+    PestTreatmentCreateRequest,
     PetCreateRequest,
     PetIncidentCreateRequest,
     PetIncidentItem,
@@ -459,8 +480,10 @@ from api.pydantic_models import (
     SessionIntakePackageRequest,
     SessionIssueViolationNoticeRequest,
     SessionIssueVisitorPassRequest,
+    SessionKeyLostRequest,
     SessionMacroSuggestionsResponse,
     SessionOpenDepositDisputeRequest,
+    SessionPestSubmitRequest,
     SessionRecordMeterReadingRequest,
     SessionRegisterPetRequest,
     SessionReportLostFobRequest,
@@ -554,10 +577,12 @@ from api.pydantic_models import (
     UnitCreateRequest,
     UnitInsuranceSummaryResponse,
     UnitItem,
+    UnitKeysSummaryResponse,
     UnitLeasingSummaryResponse,
     UnitListResponse,
     UnitOccupancyResponse,
     UnitOwnerApprovalsSummaryResponse,
+    UnitPestSummaryResponse,
     UnitResponse,
     UnitSubletSummaryResponse,
     UnitTurnoverSummaryResponse,
@@ -10843,3 +10868,318 @@ def session_submit_asset_route(session_id: str, request: SessionAssetSubmitReque
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return AssetItem(**created)
+
+
+# --- Pest Control & Extermination Compliance (v0.62.0) ---
+
+
+@app.get("/pest-control/metrics", response_model=PestMetricsResponse)
+def get_pest_metrics_route():
+    """Retrieve portfolio-wide pest control and compliance KPIs."""
+    return PestMetricsResponse(**pest_control.get_pest_metrics())
+
+
+@app.post("/pest-control", response_model=PestReportItem, status_code=201)
+def create_pest_report_route(request: PestReportCreateRequest):
+    """Create a new pest control report."""
+    try:
+        created = pest_control.create_pest_report(
+            unit_id=request.unit_id,
+            pest_type=request.pest_type,
+            severity=request.severity,
+            description=request.description,
+            reported_by=request.reported_by,
+            inspection_date=request.inspection_date,
+            treatment_date=request.treatment_date,
+            follow_up_required=request.follow_up_required,
+            follow_up_date=request.follow_up_date,
+            entry_notice_sent=request.entry_notice_sent,
+            resident_prep_confirmed=request.resident_prep_confirmed,
+            vendor_name=request.vendor_name,
+            session_id=request.session_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return PestReportItem(**created)
+
+
+@app.get("/pest-control", response_model=PestReportListResponse)
+def list_pest_reports_route(
+    unit_id: str | None = None,
+    status: str | None = None,
+    severity: str | None = None,
+    pest_type: str | None = None,
+    overdue_only: bool = False,
+):
+    """List pest control reports with optional filters."""
+    try:
+        items = pest_control.list_pest_reports(
+            unit_id=unit_id,
+            status=status,
+            severity=severity,
+            pest_type=pest_type,
+            overdue_only=overdue_only,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return PestReportListResponse(
+        reports=[PestReportItem(**i) for i in items], total=len(items)
+    )
+
+
+@app.get("/pest-control/{report_id}", response_model=PestReportItem)
+def get_pest_report_route(report_id: str):
+    """Retrieve a single pest control report with treatment logs."""
+    item = pest_control.get_pest_report(report_id)
+    if not item:
+        raise HTTPException(status_code=404, detail=f"Pest report not found: {report_id}")
+    return PestReportItem(**item)
+
+
+@app.patch("/pest-control/{report_id}", response_model=PestReportItem)
+def update_pest_report_route(report_id: str, request: PestReportUpdateRequest):
+    """Update mutable fields on a pest control report."""
+    try:
+        updated = pest_control.update_pest_report(
+            report_id, **request.model_dump(exclude_none=True)
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Pest report not found: {report_id}")
+    return PestReportItem(**updated)
+
+
+@app.delete("/pest-control/{report_id}", response_model=PestDeleteResponse)
+def delete_pest_report_route(report_id: str):
+    """Delete a pest control report."""
+    deleted = pest_control.delete_pest_report(report_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Pest report not found: {report_id}")
+    return PestDeleteResponse(deleted=True, id=report_id)
+
+
+@app.get("/units/{unit_id}/pest-control/summary", response_model=UnitPestSummaryResponse)
+def get_unit_pest_summary_route(unit_id: str):
+    """Retrieve pest control summary for a single unit."""
+    return UnitPestSummaryResponse(**pest_control.get_unit_pest_summary(unit_id))
+
+
+@app.post("/pest-control/{report_id}/treatments", response_model=PestReportItem)
+def log_pest_treatment_route(report_id: str, request: PestTreatmentCreateRequest):
+    """Log an extermination treatment against a pest control report."""
+    try:
+        updated = pest_control.log_pest_treatment(
+            report_id=report_id,
+            treatment_date=request.treatment_date,
+            method=request.method,
+            product_used=request.product_used,
+            area_treated=request.area_treated,
+            applied_by=request.applied_by,
+            re_entry_hours=request.re_entry_hours,
+            cost=request.cost,
+            follow_up_required=request.follow_up_required,
+            follow_up_date=request.follow_up_date,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Pest report not found: {report_id}")
+    return PestReportItem(**updated)
+
+
+@app.post("/pest-control/{report_id}/resolve", response_model=PestReportItem)
+def resolve_pest_report_route(report_id: str, request: PestResolveRequest):
+    """Mark a pest control report as resolved."""
+    updated = pest_control.resolve_pest_report(
+        report_id, resolution_notes=request.resolution_notes
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Pest report not found: {report_id}")
+    return PestReportItem(**updated)
+
+
+@app.post("/pest-control/{report_id}/cancel", response_model=PestReportItem)
+def cancel_pest_report_route(report_id: str, request: PestCancelRequest):
+    """Cancel a pest control report."""
+    updated = pest_control.cancel_pest_report(report_id, reason=request.reason)
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Pest report not found: {report_id}")
+    return PestReportItem(**updated)
+
+
+@app.post(
+    "/sessions/{session_id}/pest-control/submit",
+    response_model=PestReportItem,
+    status_code=201,
+)
+def session_submit_pest_report_route(session_id: str, request: SessionPestSubmitRequest):
+    """1-click pest control report submission from an active support session."""
+    try:
+        created = pest_control.create_pest_report(
+            unit_id=request.unit_id,
+            pest_type=request.pest_type,
+            severity=request.severity,
+            description=request.description,
+            reported_by=request.reported_by,
+            session_id=session_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return PestReportItem(**created)
+
+
+# --- Key & Lockbox Inventory (v0.63.0) ---
+
+
+@app.get("/keys/metrics", response_model=KeyMetricsResponse)
+def get_key_metrics_route():
+    """Retrieve portfolio-wide physical key and rekey compliance KPIs."""
+    return KeyMetricsResponse(**keys.get_key_metrics())
+
+
+@app.post("/keys", response_model=KeyItem, status_code=201)
+def create_key_route(request: KeyCreateRequest):
+    """Register a new physical key or lockbox."""
+    try:
+        created = keys.create_key(
+            unit_id=request.unit_id,
+            key_tag=request.key_tag,
+            key_type=request.key_type,
+            serial_ref=request.serial_ref,
+            lockbox_location=request.lockbox_location,
+            notes=request.notes,
+            session_id=request.session_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return KeyItem(**created)
+
+
+@app.get("/keys", response_model=KeyListResponse)
+def list_keys_route(
+    unit_id: str | None = None,
+    key_type: str | None = None,
+    status: str | None = None,
+    overdue_only: bool = False,
+):
+    """List physical keys and lockboxes with optional filters."""
+    try:
+        items = keys.list_keys(
+            unit_id=unit_id,
+            key_type=key_type,
+            status=status,
+            overdue_only=overdue_only,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return KeyListResponse(keys=[KeyItem(**i) for i in items], total=len(items))
+
+
+@app.get("/keys/{key_id}", response_model=KeyItem)
+def get_key_route(key_id: str):
+    """Retrieve a single key record with checkout history."""
+    item = keys.get_key(key_id)
+    if not item:
+        raise HTTPException(status_code=404, detail=f"Key not found: {key_id}")
+    return KeyItem(**item)
+
+
+@app.patch("/keys/{key_id}", response_model=KeyItem)
+def update_key_route(key_id: str, request: KeyUpdateRequest):
+    """Update mutable fields on a key inventory record."""
+    try:
+        updated = keys.update_key(key_id, **request.model_dump(exclude_none=True))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Key not found: {key_id}")
+    return KeyItem(**updated)
+
+
+@app.delete("/keys/{key_id}", response_model=KeyDeleteResponse)
+def delete_key_route(key_id: str):
+    """Delete a key inventory record."""
+    deleted = keys.delete_key(key_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Key not found: {key_id}")
+    return KeyDeleteResponse(deleted=True, id=key_id)
+
+
+@app.get("/units/{unit_id}/keys/summary", response_model=UnitKeysSummaryResponse)
+def get_unit_keys_summary_route(unit_id: str):
+    """Retrieve physical key and lockbox summary for a single unit."""
+    return UnitKeysSummaryResponse(**keys.get_unit_keys_summary(unit_id))
+
+
+@app.post("/keys/{key_id}/checkout", response_model=KeyItem)
+def checkout_key_route(key_id: str, request: KeyCheckoutRequest):
+    """Check out a physical key with chain-of-custody tracking."""
+    try:
+        updated = keys.checkout_key(
+            key_id=key_id,
+            borrower_name=request.borrower_name,
+            borrower_role=request.borrower_role,
+            purpose=request.purpose,
+            due_date=request.due_date,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Key not found: {key_id}")
+    return KeyItem(**updated)
+
+
+@app.post("/keys/{key_id}/return", response_model=KeyItem)
+def return_key_route(key_id: str, request: KeyReturnRequest):
+    """Return a checked-out key."""
+    updated = keys.return_key(key_id, notes=request.notes)
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Key not found: {key_id}")
+    return KeyItem(**updated)
+
+
+@app.post("/keys/{key_id}/report-lost", response_model=KeyItem)
+def report_key_lost_route(key_id: str, request: KeyLostRequest):
+    """Report a key as lost and flag rekey requirement if rekeyable."""
+    updated = keys.report_key_lost(key_id, notes=request.notes)
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Key not found: {key_id}")
+    return KeyItem(**updated)
+
+
+@app.post("/keys/{key_id}/rekey", response_model=KeyItem)
+def complete_rekey_route(key_id: str, request: KeyRekeyRequest):
+    """Complete a pending rekeying operation and record cost."""
+    try:
+        updated = keys.complete_rekey(
+            key_id=key_id,
+            rekey_cost=request.rekey_cost,
+            new_serial_ref=request.new_serial_ref,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Key not found: {key_id}")
+    return KeyItem(**updated)
+
+
+@app.post("/sessions/{session_id}/keys/report-lost", response_model=KeyItem, status_code=201)
+def session_report_lost_key_route(session_id: str, request: SessionKeyLostRequest):
+    """1-click lost key report from an active resident support session."""
+    try:
+        created = keys.create_key(
+            unit_id=request.unit_id,
+            key_tag=request.key_tag,
+            key_type=request.key_type,
+            notes=request.notes,
+            session_id=session_id,
+        )
+        lost = keys.report_key_lost(created["id"], notes=request.notes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    assert lost is not None
+    return KeyItem(**lost)
