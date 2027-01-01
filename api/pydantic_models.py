@@ -6239,3 +6239,57 @@ class KeyMetricsResponse(BaseModel):
 class KeyDeleteResponse(BaseModel):
     deleted: bool
     id: str
+
+
+# --- Trash, Recycling & Bulk Pickup Compliance (v0.64.0) ---
+
+
+class WasteRequestCreateRequest(BaseModel):
+    unit_id: str = Field(..., min_length=1)
+    category: str = "other"
+    severity: str = "medium"
+    description: str = ""
+    reported_by: str = ""
+    scheduled_date: str | None = None
+    hauler_name: str = ""
+    session_id: str | None = None
+
+
+class WasteRequestUpdateRequest(BaseModel):
+    category: str | None = None
+    severity: str | None = None
+    status: str | None = None
+    description: str | None = None
+    scheduled_date: str | None = None
+    hauler_name: str | None = None
+    resolution_notes: str | None = None
+
+
+class WasteLogCreateRequest(BaseModel):
+    action_date: str | None = None
+    action_type: str = "pickup"
+    vendor_name: str = ""
+    volume_desc: str = ""
+    fee: float = Field(default=0.0, ge=0.0)
+    notes: str = ""
+
+
+class WasteFineRequest(BaseModel):
+    fine_amount: float = Field(..., ge=0.0)
+    notes: str = ""
+
+
+class WasteCompleteRequest(BaseModel):
+    resolution_notes: str = ""
+
+
+class WasteCancelRequest(BaseModel):
+    reason: str = ""
+
+
+class SessionWasteSubmitRequest(BaseModel):
+    unit_id: str = Field(..., min_length=1)
+    category: str = "bulk_pickup"
+    severity: str = "medium"
+    description: str = ""
+    reported_by: str = "Resident"
