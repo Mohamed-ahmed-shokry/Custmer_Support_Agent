@@ -6121,3 +6121,56 @@ class PestMetricsResponse(BaseModel):
 class PestDeleteResponse(BaseModel):
     deleted: bool
     id: str
+
+
+# --- Key & Lockbox Inventory (v0.63.0) ---
+
+
+class KeyCreateRequest(BaseModel):
+    unit_id: str = Field(..., min_length=1)
+    key_tag: str = Field(..., min_length=1)
+    key_type: str = "unit"
+    serial_ref: str = ""
+    lockbox_location: str = ""
+    notes: str = ""
+    session_id: str | None = None
+
+
+class KeyUpdateRequest(BaseModel):
+    key_tag: str | None = None
+    key_type: str | None = None
+    status: str | None = None
+    serial_ref: str | None = None
+    lockbox_location: str | None = None
+    notes: str | None = None
+    rekey_required: bool | None = None
+    rekey_cost: float | None = Field(default=None, ge=0.0)
+
+
+class KeyCheckoutRequest(BaseModel):
+    borrower_name: str = Field(..., min_length=1)
+    borrower_role: str = "vendor"
+    purpose: str = ""
+    due_date: str | None = None
+    notes: str = ""
+
+
+class KeyReturnRequest(BaseModel):
+    notes: str = ""
+
+
+class KeyLostRequest(BaseModel):
+    notes: str = ""
+
+
+class KeyRekeyRequest(BaseModel):
+    rekey_cost: float = Field(default=0.0, ge=0.0)
+    new_serial_ref: str = ""
+    notes: str = ""
+
+
+class SessionKeyLostRequest(BaseModel):
+    unit_id: str = Field(..., min_length=1)
+    key_tag: str = Field(..., min_length=1)
+    key_type: str = "unit"
+    notes: str = ""
