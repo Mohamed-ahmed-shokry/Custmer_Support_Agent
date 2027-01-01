@@ -2903,3 +2903,51 @@ Via the API and Streamlit UI, property managers, leasing agents, and maintenance
 - [x] Task 7: Add Streamlit UI operations board and session widget with UI tests.
 - [x] Task 8: Bump version to `0.63.0` and update documentation.
 - [ ] Task 9: Self-review, local CI-parity verification, push, remote CI green check, and Draft PR.
+
+---
+
+## v0.64.0 — Trash, Recycling & Bulk Pickup Compliance Engine (IN PROGRESS)
+
+Deliver an end-to-end Trash, Recycling & Bulk Pickup Compliance Engine (`api/waste_compliance.py`) integrated with FastAPI, conversational RAG grounding, template macros, real-time webhooks, and the Streamlit operations hub.
+
+### Scope & Outcome
+Via the API and Streamlit UI, property managers, porters, and support agents can:
+1. Create and track unit waste & recycling requests/violations (`waste_requests`) across categories (`bulk_pickup`, `missed_pickup`, `valet_violation`, `contamination`, `illegal_dumping`, `bin_replacement`, `recycling_inquiry`, `other`), severities (`low`, `medium`, `high`, `critical`), and statuses (`open`, `scheduled`, `in_progress`, `completed`, `fined`, `cancelled`).
+2. Log itemized hauler/disposal charges (`waste_logs`) including action type, vendor/hauler name, volume/item description, disposal fee or fine amount, and automatic cost rollup onto the parent record.
+3. Schedule pickup dates, flag overdue scheduled pickups automatically, assess fines, mark completed, or cancel requests with webhook events.
+4. Query unit-level waste & recycling summaries and portfolio-wide KPIs (open requests, overdue pickups, active violations, bulk pickups scheduled, total disposal fees, total fines assessed).
+5. Ground active resident support sessions with `[UNIT WASTE & RECYCLING COMPLIANCE]` RAG context and auto-resolve 5 macro variables (`{waste_open_count}`, `{waste_violation_count}`, `{waste_overdue_count}`, `{waste_next_pickup_date}`, `{waste_total_fines}`).
+6. Operate requests, pickup completion, and compliance KPIs from a 3-tab Streamlit sidebar board (`♻️ Waste & Recycling`) and 1-click session quick-request widget.
+
+### Acceptance Criteria
+- [ ] **AC1**: Core engine & SQLite schema (`api/waste_compliance.py`) with `waste_requests` and `waste_logs`, deterministic seeds, CRUD, itemized log/fee rollup, overdue pickup detection, fine/complete/cancel workflows, unit summaries, and KPIs.
+- [ ] **AC2**: 13 Pydantic request/response schemas (7 request, 6 response in `api/pydantic_models.py`) and 6 `waste.*` webhook events (`api/db_utils.py`).
+- [ ] **AC3**: FastAPI endpoints for `/waste/*`, `/units/{unit_id}/waste/summary`, and `/sessions/{session_id}/waste/submit`.
+- [ ] **AC4**: RAG prompt grounding block `[UNIT WASTE & RECYCLING COMPLIANCE]` and 5 macro variables (`api/tenant_context.py`).
+- [ ] **AC5**: Streamlit API client helpers (`app/api_utils.py`).
+- [ ] **AC6**: 3-tab Streamlit sidebar board (`♻️ Waste & Recycling`) and 1-click session quick-request widget (`app/sidebar.py`).
+- [ ] **AC7**: Unit, route, RAG, client, and UI tests with >= 80% total coverage.
+- [ ] **AC8**: Version bumped to `0.64.0` and docs updated (`docs/API.md`, `README.md`, `ROADMAP.md`, `docs/PROGRESS.md`).
+- [ ] **AC9**: All local CI-parity checks and remote GitHub Actions CI workflow runs pass 100%.
+
+### Validation & CI Plan
+- `python -m ruff check api/ app/ tests/ scripts/`
+- `python -m mypy api/ app/ scripts/`
+- `python -m pytest` (enforces >= 80% coverage)
+- Secret scan regex matching `.github/workflows/ci.yml`
+- Remote GitHub Actions CI (`test` and `e2e` jobs)
+
+### Exclusions
+- External hauler EDI/API integrations or smart-dumpster IoT fill sensors (local-first design, zero new dependencies).
+- Municipal portal auto-filing (deferred to future regulatory automation phase).
+
+### Micro-Task Breakdown
+- [ ] Task 1: Define v0.64.0 phase scope in `ROADMAP.md` and `docs/PROGRESS.md`.
+- [ ] Task 2: Implement `api/waste_compliance.py` with unit tests.
+- [ ] Task 3: Register `waste.*` webhook events and add Pydantic schemas.
+- [ ] Task 4: Add FastAPI endpoints and session submission route with integration tests.
+- [ ] Task 5: Add RAG prompt grounding and macro variables with tests.
+- [ ] Task 6: Add Streamlit client API helpers with tests.
+- [ ] Task 7: Add Streamlit UI operations board and session widget with UI tests.
+- [ ] Task 8: Bump version to `0.64.0` and update documentation.
+- [ ] Task 9: Self-review, local CI-parity verification, push, remote CI green check, and Draft PR.
