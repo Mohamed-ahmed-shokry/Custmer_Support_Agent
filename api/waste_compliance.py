@@ -9,7 +9,7 @@ from datetime import UTC
 from enum import StrEnum
 from typing import Any, cast
 
-from api import db_utils
+from api import db_utils, webhooks
 
 
 class WasteCategory(StrEnum):
@@ -293,3 +293,116 @@ def _row_to_request(
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }
+
+
+def create_waste_request(  # noqa: PLR0913, PLR0917
+    unit_id: str,
+    category: str = "other",
+    severity: str = "medium",
+    description: str = "",
+    reported_by: str = "",
+    scheduled_date: str | None = None,
+    hauler_name: str = "",
+    session_id: str | None = None,
+) -> dict[str, Any]:
+    """Create a waste/recycling request or violation and emit waste.created webhook."""
+    if not unit_id or not unit_id.strip():
+        raise ValueError("unit_id is required")
+    valid_cat = _validate_enum(category, WasteCategory, "category")
+    valid_sev = _validate_enum(severity, WasteSeverity, "severity")
+    init_waste_tables()
+    req_id = _generate_request_id()
+    now = _now_iso()
+    status = WasteStatus.SCHEDULED.value if scheduled_date else WasteStatus.OPEN.value
+    with _get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO waste_requests (
+                id, unit_id, category, severity, status, description, reported_by,
+                scheduled_date, hauler_name, total_disposal_fee, fine_amount,
+                resolution_notes, completed_at, session_id, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0.0, 0.0, '', NULL, ?, ?, ?)
+            """,
+            (
+                req_id,
+                unit_id.strip(),
+                valid_cat,
+                valid_sev,
+                status,
+                description.strip(),
+                reported_by.strip(),
+                scheduled_date,
+                hauler_name.strip(),
+                session_id,
+                now,
+                now,
+            ),
+        )
+        conn.commit()
+    created = get_waste_request(req_id)
+    assert created is not None
+    webhooks.dispatch_event(
+        "waste.created",
+        {
+            "request_id": req_id,
+            "unit_id": created["unit_id"],
+            "category": valid_cat,
+            "is_violation": created["is_violation"],
+        },
+    )
+    return created
+
+
+def get_waste_request(request_id: str) -> dict[str, Any] | None:
+    """Retrieve a single waste request with its itemized action/fee logs."""
+    init_waste_tables()
+    with _get_conn() as conn:
+        row = conn.execute("SELECT * FROM waste_requests WHERE id = ?", (request_id,)).fetchone()
+        if not row:
+            return None
+        logs = conn.execute(
+            "SELECT * FROM waste_logs WHERE request_id = ? "
+            "ORDER BY action_date DESC, created_at DESC",
+            (request_id,),
+        ).fetchall()
+    return _row_to_request(row, [_row_to_log(log) for log in logs])
+
+
+def list_waste_requests(
+    unit_id: str | None = None,
+    category: str | None = None,
+    status: str | None = None,
+    violations_only: bool = False,
+    overdue_only: bool = False,
+) -> list[dict[str, Any]]:
+    """List waste & recycling requests with optional filters."""
+    clauses: list[str] = []
+    params: list[Any] = []
+    if unit_id:
+        clauses.append("unit_id = ?")
+        params.append(unit_id.strip())
+    if category:
+        clauses.append("category = ?")
+        params.append(_validate_enum(category, WasteCategory, "category"))
+    if status:
+        clauses.append("status = ?")
+        params.append(_validate_enum(status, WasteStatus, "status"))
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    init_waste_tables()
+    with _get_conn() as conn:
+        rows = conn.execute(
+            f"SELECT * FROM waste_requests {where} ORDER BY created_at DESC", params
+        ).fetchall()
+        results: list[dict[str, Any]] = []
+        for row in rows:
+            logs = conn.execute(
+                "SELECT * FROM waste_logs WHERE request_id = ? ORDER BY action_date DESC",
+                (row["id"],),
+            ).fetchall()
+            item = _row_to_request(row, [_row_to_log(log) for log in logs])
+            if violations_only and not item["is_violation"]:
+                continue
+            if overdue_only and not item["is_pickup_overdue"]:
+                continue
+            results.append(item)
+    return results
