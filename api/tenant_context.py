@@ -23,6 +23,7 @@ from api import (
     owner_portal,
     packages,
     parking,
+    pest_control,
     pets,
     preventative_maintenance,
     security_deposits,
@@ -1608,6 +1609,10 @@ def build_tenant_rag_context(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917
     if resolved_unit_id:
         asset_summary = assets.get_unit_assets_summary(resolved_unit_id)
 
+    pest_summary: dict[str, Any] | None = None
+    if resolved_unit_id:
+        pest_summary = pest_control.get_unit_pest_summary(resolved_unit_id)
+
     if (
         not tenant
         and not unit
@@ -1775,6 +1780,12 @@ def build_tenant_rag_context(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917
         if lines:
             lines.append("")
         lines.extend(asset_lines)
+
+    pest_lines = _format_pest_lines(pest_summary)
+    if pest_lines:
+        if lines:
+            lines.append("")
+        lines.extend(pest_lines)
 
     return "\n".join(lines)
 
@@ -2225,6 +2236,46 @@ def _extract_asset_vars(asset_summary: dict[str, Any] | None) -> dict[str, str]:
     return vars_dict
 
 
+def _format_pest_lines(pest_summary: dict[str, Any] | None) -> list[str]:
+    """Format unit pest control summary for conversational RAG grounding."""
+    if not pest_summary or not pest_summary.get("total_reports"):
+        return []
+    lines = ["[UNIT PEST CONTROL & TREATMENTS]"]
+    lines.append(
+        f"Open Reports: {pest_summary.get('open_reports', 0)} "
+        f"| Critical/High: {pest_summary.get('critical_count', 0)} "
+        f"| Follow-ups Pending: {pest_summary.get('follow_up_count', 0)} "
+        f"| Overdue: {pest_summary.get('overdue_follow_ups', 0)} "
+        f"| Next Treatment: {pest_summary.get('next_treatment_date') or 'N/A'} "
+        f"| Last Resolved: {pest_summary.get('last_resolved_date') or 'N/A'}"
+    )
+    lines.append("[END UNIT PEST CONTROL & TREATMENTS]")
+    return lines
+
+
+def _extract_pest_vars(pest_summary: dict[str, Any] | None) -> dict[str, str]:
+    """Extract pest control template macro variables."""
+    vars_dict: dict[str, str] = {
+        "pest_open_count": "0",
+        "pest_critical_count": "0",
+        "pest_follow_up_count": "0",
+        "pest_next_treatment_date": "N/A",
+        "pest_last_resolved_date": "N/A",
+    }
+    if not pest_summary:
+        return vars_dict
+    vars_dict["pest_open_count"] = str(pest_summary.get("open_reports", 0))
+    vars_dict["pest_critical_count"] = str(pest_summary.get("critical_count", 0))
+    vars_dict["pest_follow_up_count"] = str(pest_summary.get("follow_up_count", 0))
+    vars_dict["pest_next_treatment_date"] = str(
+        pest_summary.get("next_treatment_date") or "N/A"
+    )
+    vars_dict["pest_last_resolved_date"] = str(
+        pest_summary.get("last_resolved_date") or "N/A"
+    )
+    return vars_dict
+
+
 def _extract_transfer_vars(transfer_summary: dict[str, Any] | None) -> dict[str, str]:
     """Extract resident unit transfer and waitlist macro variables."""
     vars_dict: dict[str, str] = {
@@ -2578,5 +2629,10 @@ def extract_tenant_macro_variables(  # noqa: PLR0912, PLR0915
     if resolved_unit_id:
         t_asset_summary = assets.get_unit_assets_summary(resolved_unit_id)
     variables.update(_extract_asset_vars(t_asset_summary))
+
+    t_pest_summary: dict[str, Any] | None = None
+    if resolved_unit_id:
+        t_pest_summary = pest_control.get_unit_pest_summary(resolved_unit_id)
+    variables.update(_extract_pest_vars(t_pest_summary))
 
     return variables

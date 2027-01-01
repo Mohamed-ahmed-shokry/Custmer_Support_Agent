@@ -4760,3 +4760,92 @@ def test_assets_client_api_utils_errors(monkeypatch):
     assert api_utils.decommission_asset_api("ast_1") is None
     assert api_utils.get_unit_assets_summary_api("unit_4b") is None
     assert api_utils.session_submit_asset_api("s1", {}) is None
+
+
+def test_pest_control_client_api_utils(monkeypatch):
+    """Verify happy-path calls for all pest control API helpers."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(api_utils, "st", fake_st)
+
+    routes = {
+        ("get", "/pest-control/metrics"): (200, {"total_reports": 3}),
+        ("get", "/pest-control"): (200, {"reports": [], "total": 1}),
+        ("post", "/pest-control"): (201, {"id": "pst_new"}),
+        ("patch", "/pest-control/pst_1"): (200, {"status": "scheduled"}),
+        ("delete", "/pest-control/pst_1"): (200, {"deleted": True}),
+        ("post", "/pest-control/pst_1/treatments"): (200, {"status": "treated"}),
+        ("post", "/pest-control/pst_1/resolve"): (200, {"status": "resolved"}),
+        ("post", "/pest-control/pst_1/cancel"): (200, {"status": "cancelled"}),
+        ("get", "/units/unit_101/pest-control/summary"): (200, {"open_reports": 1}),
+        ("post", "/sessions/s1/pest-control/submit"): (201, {"id": "pst_sess"}),
+    }
+
+    class FakePestRequests:
+        def get(self, url, **kwargs):
+            for (method, path), (code, data) in routes.items():
+                if method == "get" and url.endswith(path):
+                    return FakeResponse(code, data)
+            return FakeResponse(404, {})
+
+        def post(self, url, **kwargs):
+            for (method, path), (code, data) in routes.items():
+                if method == "post" and url.endswith(path):
+                    return FakeResponse(code, data)
+            return FakeResponse(404, {})
+
+        def patch(self, url, **kwargs):
+            for (method, path), (code, data) in routes.items():
+                if method == "patch" and url.endswith(path):
+                    return FakeResponse(code, data)
+            return FakeResponse(404, {})
+
+        def delete(self, url, **kwargs):
+            for (method, path), (code, data) in routes.items():
+                if method == "delete" and url.endswith(path):
+                    return FakeResponse(code, data)
+            return FakeResponse(404, {})
+
+    monkeypatch.setattr(api_utils, "requests", FakePestRequests())
+
+    expected_total = 3
+    assert api_utils.get_pest_metrics_api()["total_reports"] == expected_total
+    assert (
+        api_utils.list_pest_reports_api(
+            unit_id="unit_101",
+            status="reported",
+            severity="high",
+            pest_type="ants",
+            overdue_only=True,
+        )["total"]
+        == 1
+    )
+    assert api_utils.create_pest_report_api({"unit_id": "unit_101"})["id"] == "pst_new"
+    assert api_utils.update_pest_report_api("pst_1", {"status": "scheduled"})["status"] == (
+        "scheduled"
+    )
+    assert api_utils.delete_pest_report_api("pst_1")["deleted"] is True
+    assert api_utils.log_pest_treatment_api("pst_1", {"cost": 100.0})["status"] == "treated"
+    assert api_utils.resolve_pest_report_api("pst_1")["status"] == "resolved"
+    assert api_utils.cancel_pest_report_api("pst_1")["status"] == "cancelled"
+    assert api_utils.get_unit_pest_summary_api("unit_101")["open_reports"] == 1
+    assert api_utils.session_submit_pest_report_api("s1", {"unit_id": "unit_101"})["id"] == (
+        "pst_sess"
+    )
+
+
+def test_pest_control_client_api_utils_errors(monkeypatch):
+    """Verify error handling and network exceptions in pest control API helpers."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(api_utils, "st", fake_st)
+    monkeypatch.setattr(api_utils, "requests", BoomRequests())
+
+    assert api_utils.get_pest_metrics_api() is None
+    assert api_utils.list_pest_reports_api() is None
+    assert api_utils.create_pest_report_api({}) is None
+    assert api_utils.update_pest_report_api("pst_1", {}) is None
+    assert api_utils.delete_pest_report_api("pst_1") is None
+    assert api_utils.log_pest_treatment_api("pst_1", {}) is None
+    assert api_utils.resolve_pest_report_api("pst_1") is None
+    assert api_utils.cancel_pest_report_api("pst_1") is None
+    assert api_utils.get_unit_pest_summary_api("unit_101") is None
+    assert api_utils.session_submit_pest_report_api("s1", {}) is None

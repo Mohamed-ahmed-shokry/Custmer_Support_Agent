@@ -48,6 +48,7 @@ from app.api_utils import (
     create_package_api,
     create_parking_spot_api,
     create_payment_plan_api,
+    create_pest_report_api,
     create_pet_api,
     create_pet_policy_api,
     create_pm_schedule_api,
@@ -126,6 +127,7 @@ from app.api_utils import (
     get_owner_portal_metrics_api,
     get_package_metrics_api,
     get_parking_metrics_api,
+    get_pest_metrics_api,
     get_pet_metrics_api,
     get_pm_metrics_api,
     get_quota,
@@ -203,6 +205,7 @@ from app.api_utils import (
     list_parking_spots_api,
     list_parking_violations_api,
     list_payment_plans_api,
+    list_pest_reports_api,
     list_pet_incidents_api,
     list_pet_policies_api,
     list_pets_api,
@@ -239,6 +242,7 @@ from app.api_utils import (
     list_work_order_dispatches,
     list_work_orders,
     log_asset_service_api,
+    log_pest_treatment_api,
     mark_turnover_occupied_api,
     offer_transfer_unit_api,
     open_deposit_dispute_api,
@@ -267,6 +271,7 @@ from app.api_utils import (
     render_macro,
     request_accommodation_verification_api,
     resolve_deposit_dispute_api,
+    resolve_pest_report_api,
     respond_transfer_offer_api,
     scan_knowledge_gaps,
     schedule_leasing_tour_api,
@@ -300,6 +305,7 @@ from app.api_utils import (
     session_submit_application_api,
     session_submit_asset_api,
     session_submit_insurance_api,
+    session_submit_pest_report_api,
     session_submit_sublet_api,
     session_submit_transfer_api,
     session_submit_turnover_api,
@@ -1266,6 +1272,7 @@ def _render_linked_tenant_details(selected, tenant, unit):  # noqa: PLR0915
     _render_session_transfer_widget(selected, tenant)
     _render_session_turnover_widget(selected, tenant)
     _render_session_asset_widget(selected, tenant)
+    _render_session_pest_widget(selected, tenant)
     _render_session_work_order_dispatch(selected)
 
     if st.sidebar.button("Unlink Resident", key=f"btn_unlink_tenant_{selected}"):
@@ -7059,6 +7066,7 @@ def display_sidebar():
     _render_transfers_board()
     _render_turnovers_board()
     _render_assets_board()
+    _render_pest_board()
     _render_knowledge_studio()
     _render_ops_metrics()
 
@@ -8803,3 +8811,134 @@ def _render_assets_board() -> None:
             _render_assets_new_tab()
         with tab3:
             _render_assets_kpis_tab()
+
+
+def _render_session_pest_widget(session_id: str, tenant: dict[str, Any]) -> None:
+    """Render 1-click pest control report widget for an active support session."""
+    unit_id = str(tenant.get("unit_id") or "")
+    if not unit_id:
+        return
+    with st.expander("🐛 Quick Pest Report"):
+        pest_type = st.selectbox(
+            "Pest Type",
+            [
+                "ants",
+                "roaches",
+                "rodents",
+                "bed_bugs",
+                "termites",
+                "wasps",
+                "spiders",
+                "fleas",
+                "other",
+            ],
+            key=f"sel_pest_type_{session_id}",
+        )
+        severity = st.selectbox(
+            "Severity",
+            ["low", "medium", "high", "critical"],
+            index=1,
+            key=f"sel_pest_sev_{session_id}",
+        )
+        description = st.text_input(
+            "Description", value="", key=f"txt_pest_desc_{session_id}"
+        )
+        if st.button("Submit Pest Report", key=f"btn_pest_sess_{session_id}"):
+            created = session_submit_pest_report_api(
+                session_id,
+                {
+                    "unit_id": unit_id,
+                    "pest_type": pest_type,
+                    "severity": severity,
+                    "description": description.strip(),
+                    "reported_by": str(tenant.get("name") or "Resident"),
+                },
+            )
+            if created:
+                st.success(f"Logged pest report {created.get('id', '')}.")
+
+
+def _render_pest_reports_tab() -> None:
+    """Render active pest control reports with treatment and resolve actions."""
+    data = list_pest_reports_api()
+    reports = (data or {}).get("reports", [])
+    if not reports:
+        st.caption("No pest control reports found.")
+        return
+    for r in reports:
+        rid = str(r.get("id", ""))
+        badge = " ⚠️ OVERDUE" if r.get("is_follow_up_overdue") else ""
+        st.markdown(
+            f"**{r.get('unit_id', '')}** — {r.get('pest_type', '')} "
+            f"({r.get('severity', '')}, `{r.get('status', '')}`){badge}"
+        )
+        if r.get("status") not in {"resolved", "cancelled"}:
+            if st.button("Log $125 Spray", key=f"btn_pest_trt_{rid}"):
+                log_pest_treatment_api(
+                    rid,
+                    {"method": "spray", "cost": 125.0, "applied_by": "Pest Vendor"},
+                )
+            if st.button("Resolve", key=f"btn_pest_res_{rid}"):
+                resolve_pest_report_api(rid, {"resolution_notes": "Resolved via sidebar."})
+
+
+def _render_pest_new_tab() -> None:
+    """Render form to create a new pest control report."""
+    unit_id = st.text_input("Unit ID", value="", key="txt_pest_new_unit")
+    pest_type = st.selectbox(
+        "Pest Type",
+        [
+            "ants",
+            "roaches",
+            "rodents",
+            "bed_bugs",
+            "termites",
+            "wasps",
+            "spiders",
+            "fleas",
+            "other",
+        ],
+        key="sel_pest_new_type",
+    )
+    severity = st.selectbox(
+        "Severity", ["low", "medium", "high", "critical"], index=1, key="sel_pest_new_sev"
+    )
+    desc = st.text_input("Description", value="", key="txt_pest_new_desc")
+    if st.button("Create Report", key="btn_pest_new_add") and unit_id.strip():
+        created = create_pest_report_api(
+            {
+                "unit_id": unit_id.strip(),
+                "pest_type": pest_type,
+                "severity": severity,
+                "description": desc.strip(),
+            }
+        )
+        if created:
+            st.success(f"Created pest report {created.get('id', '')}.")
+
+
+def _render_pest_kpis_tab() -> None:
+    """Render portfolio-wide pest control compliance KPIs."""
+    metrics = get_pest_metrics_api()
+    if not metrics:
+        st.caption("Metrics unavailable.")
+        return
+    st.metric("Open Reports", metrics.get("open_reports", 0))
+    st.metric("Critical / High Open", metrics.get("critical_open_count", 0))
+    st.metric("Overdue Follow-ups", metrics.get("overdue_follow_ups", 0))
+    st.metric("Pending Entry Notices", metrics.get("pending_entry_notices", 0))
+    st.metric(
+        "Total Treatment Spend ($)", f"{float(metrics.get('total_treatment_cost', 0.0)):.2f}"
+    )
+
+
+def _render_pest_board() -> None:
+    """Render sidebar expander for Pest Control & Extermination Compliance."""
+    with st.expander("🐛 Pest Control"):
+        tab1, tab2, tab3 = st.tabs(["Active Reports", "New Report", "Compliance KPIs"])
+        with tab1:
+            _render_pest_reports_tab()
+        with tab2:
+            _render_pest_new_tab()
+        with tab3:
+            _render_pest_kpis_tab()

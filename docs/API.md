@@ -1713,3 +1713,20 @@ Endpoints for managing vacant unit turnover pipelines, itemized trade make-ready
   - {asset_needs_attention_count}: Count of assets in 
 eeds_repair or end_of_life condition
   - {asset_latest_warranty_expiry}: Nearest upcoming warranty expiration date (YYYY-MM-DD or N/A)
+
+
+## Pest Control & Extermination Compliance (v0.62.0)
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/pest-control/metrics` | Portfolio-wide pest control and compliance KPIs |
+| `POST` | `/pest-control` | Create a new pest control report |
+| `GET` | `/pest-control` | List pest control reports (`unit_id`, `status`, `severity`, `pest_type`, `overdue_only`) |
+| `GET` | `/pest-control/{report_id}` | Retrieve a pest control report with treatment logs |
+| `PATCH` | `/pest-control/{report_id}` | Update mutable fields on a pest control report |
+| `DELETE` | `/pest-control/{report_id}` | Delete a pest control report (cascades treatments) |
+| `POST` | `/pest-control/{report_id}/treatments` | Log an extermination treatment and roll up cost |
+| `POST` | `/pest-control/{report_id}/resolve` | Mark a pest control report as resolved |
+| `POST` | `/pest-control/{report_id}/cancel` | Cancel a pest control report |
+| `GET` | `/units/{unit_id}/pest-control/summary` | Unit-scoped pest control summary |
+| `POST` | `/sessions/{session_id}/pest-control/submit` | 1-click pest report submission from a support session |

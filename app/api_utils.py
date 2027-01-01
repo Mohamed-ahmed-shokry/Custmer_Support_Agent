@@ -8027,3 +8027,170 @@ def session_submit_asset_api(session_id: str, payload: dict[str, Any]) -> dict[s
         "registering unit asset from session",
         json=payload,
     )
+
+
+# --- Pest Control & Extermination Compliance API Helpers (v0.62.0) ---
+
+
+def _pest_call(  # noqa: PLR0913, PLR0917
+    method: str,
+    path: str,
+    expected_status: int,
+    failure_message: str,
+    error_context: str,
+    **kwargs: Any,
+) -> dict[str, Any] | None:
+    """Helper to execute pest control API calls."""
+    try:
+        response = getattr(requests, method)(
+            f"{API_BASE_URL}{path}",
+            headers=_request_headers(),
+            timeout=10,
+            **kwargs,
+        )
+        if response.status_code == expected_status:
+            return cast(dict[str, Any], response.json())
+        show_api_error(failure_message, response)
+    except Exception as exc:
+        st.error(f"An error occurred while {error_context}: {exc}")
+    return None
+
+
+def get_pest_metrics_api() -> dict[str, Any] | None:
+    """Fetch portfolio-wide pest control KPIs."""
+    return _pest_call(
+        "get",
+        "/pest-control/metrics",
+        HTTP_OK,
+        "Failed to fetch pest control metrics",
+        "fetching pest control metrics",
+    )
+
+
+def list_pest_reports_api(
+    unit_id: str | None = None,
+    status: str | None = None,
+    severity: str | None = None,
+    pest_type: str | None = None,
+    overdue_only: bool = False,
+) -> dict[str, Any] | None:
+    """List pest control reports with optional filters."""
+    params: dict[str, Any] = {}
+    if unit_id:
+        params["unit_id"] = unit_id
+    if status:
+        params["status"] = status
+    if severity:
+        params["severity"] = severity
+    if pest_type:
+        params["pest_type"] = pest_type
+    if overdue_only:
+        params["overdue_only"] = "true"
+    return _pest_call(
+        "get",
+        "/pest-control",
+        HTTP_OK,
+        "Failed to list pest control reports",
+        "listing pest control reports",
+        params=params,
+    )
+
+
+def create_pest_report_api(payload: dict[str, Any]) -> dict[str, Any] | None:
+    """Create a new pest control report."""
+    return _pest_call(
+        "post",
+        "/pest-control",
+        HTTP_CREATED,
+        "Failed to create pest control report",
+        "creating pest control report",
+        json=payload,
+    )
+
+
+def update_pest_report_api(report_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+    """Update mutable fields on a pest control report."""
+    return _pest_call(
+        "patch",
+        f"/pest-control/{report_id}",
+        HTTP_OK,
+        f"Failed to update pest report '{report_id}'",
+        "updating pest control report",
+        json=payload,
+    )
+
+
+def delete_pest_report_api(report_id: str) -> dict[str, Any] | None:
+    """Delete a pest control report."""
+    return _pest_call(
+        "delete",
+        f"/pest-control/{report_id}",
+        HTTP_OK,
+        f"Failed to delete pest report '{report_id}'",
+        "deleting pest control report",
+    )
+
+
+def log_pest_treatment_api(report_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+    """Log an extermination treatment on a pest control report."""
+    return _pest_call(
+        "post",
+        f"/pest-control/{report_id}/treatments",
+        HTTP_OK,
+        f"Failed to log treatment for report '{report_id}'",
+        "logging pest treatment",
+        json=payload,
+    )
+
+
+def resolve_pest_report_api(
+    report_id: str, payload: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
+    """Mark a pest control report as resolved."""
+    return _pest_call(
+        "post",
+        f"/pest-control/{report_id}/resolve",
+        HTTP_OK,
+        f"Failed to resolve pest report '{report_id}'",
+        "resolving pest control report",
+        json=payload or {},
+    )
+
+
+def cancel_pest_report_api(
+    report_id: str, payload: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
+    """Cancel a pest control report."""
+    return _pest_call(
+        "post",
+        f"/pest-control/{report_id}/cancel",
+        HTTP_OK,
+        f"Failed to cancel pest report '{report_id}'",
+        "cancelling pest control report",
+        json=payload or {},
+    )
+
+
+def get_unit_pest_summary_api(unit_id: str) -> dict[str, Any] | None:
+    """Fetch unit-scoped pest control summary."""
+    return _pest_call(
+        "get",
+        f"/units/{unit_id}/pest-control/summary",
+        HTTP_OK,
+        f"Failed to fetch pest summary for unit '{unit_id}'",
+        "fetching unit pest control summary",
+    )
+
+
+def session_submit_pest_report_api(
+    session_id: str, payload: dict[str, Any]
+) -> dict[str, Any] | None:
+    """1-click pest control report submission from an active session."""
+    return _pest_call(
+        "post",
+        f"/sessions/{session_id}/pest-control/submit",
+        HTTP_CREATED,
+        f"Failed to submit pest report for session '{session_id}'",
+        "submitting pest report from session",
+        json=payload,
+    )
