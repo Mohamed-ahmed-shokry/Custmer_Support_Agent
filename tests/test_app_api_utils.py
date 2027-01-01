@@ -4945,3 +4945,93 @@ def test_keys_client_api_utils_errors(monkeypatch):
     assert api_utils.complete_rekey_api("key_1") is None
     assert api_utils.get_unit_keys_summary_api("unit_101") is None
     assert api_utils.session_report_lost_key_api("s1", {}) is None
+
+
+def test_waste_client_api_utils(monkeypatch):
+    """Verify happy-path calls for all waste & recycling API helpers."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(api_utils, "st", fake_st)
+
+    routes = {
+        ("get", "/waste/metrics"): (200, {"total_requests": 3}),
+        ("get", "/waste"): (200, {"requests": [], "total": 1}),
+        ("post", "/waste"): (201, {"id": "wst_new"}),
+        ("patch", "/waste/wst_1"): (200, {"status": "scheduled"}),
+        ("delete", "/waste/wst_1"): (200, {"deleted": True}),
+        ("post", "/waste/wst_1/logs"): (200, {"total_disposal_fee": 45.0}),
+        ("post", "/waste/wst_1/fine"): (200, {"status": "fined"}),
+        ("post", "/waste/wst_1/complete"): (200, {"status": "completed"}),
+        ("post", "/waste/wst_1/cancel"): (200, {"status": "cancelled"}),
+        ("get", "/units/unit_101/waste/summary"): (200, {"open_requests": 1}),
+        ("post", "/sessions/s1/waste/submit"): (201, {"id": "wst_sess"}),
+    }
+
+    class FakeWasteRequests:
+        def get(self, url, **kwargs):
+            for (method, path), (code, data) in routes.items():
+                if method == "get" and url.endswith(path):
+                    return FakeResponse(code, data)
+            return FakeResponse(404, {})
+
+        def post(self, url, **kwargs):
+            for (method, path), (code, data) in routes.items():
+                if method == "post" and url.endswith(path):
+                    return FakeResponse(code, data)
+            return FakeResponse(404, {})
+
+        def patch(self, url, **kwargs):
+            for (method, path), (code, data) in routes.items():
+                if method == "patch" and url.endswith(path):
+                    return FakeResponse(code, data)
+            return FakeResponse(404, {})
+
+        def delete(self, url, **kwargs):
+            for (method, path), (code, data) in routes.items():
+                if method == "delete" and url.endswith(path):
+                    return FakeResponse(code, data)
+            return FakeResponse(404, {})
+
+    monkeypatch.setattr(api_utils, "requests", FakeWasteRequests())
+
+    expected_total = 3
+    assert api_utils.get_waste_metrics_api()["total_requests"] == expected_total
+    assert (
+        api_utils.list_waste_requests_api(
+            unit_id="unit_101",
+            category="bulk_pickup",
+            status="scheduled",
+            violations_only=True,
+            overdue_only=True,
+        )["total"]
+        == 1
+    )
+    assert api_utils.create_waste_request_api({"unit_id": "unit_101"})["id"] == "wst_new"
+    assert api_utils.update_waste_request_api("wst_1", {"status": "scheduled"})["status"] == (
+        "scheduled"
+    )
+    assert api_utils.delete_waste_request_api("wst_1")["deleted"] is True
+    assert api_utils.log_waste_action_api("wst_1", {"fee": 45.0})["total_disposal_fee"] > 0
+    assert api_utils.assess_waste_fine_api("wst_1", {"fine_amount": 50.0})["status"] == "fined"
+    assert api_utils.complete_waste_request_api("wst_1")["status"] == "completed"
+    assert api_utils.cancel_waste_request_api("wst_1")["status"] == "cancelled"
+    assert api_utils.get_unit_waste_summary_api("unit_101")["open_requests"] == 1
+    assert api_utils.session_submit_waste_api("s1", {"unit_id": "unit_101"})["id"] == "wst_sess"
+
+
+def test_waste_client_api_utils_errors(monkeypatch):
+    """Verify error handling and network exceptions in waste API helpers."""
+    fake_st = FakeStreamlit()
+    monkeypatch.setattr(api_utils, "st", fake_st)
+    monkeypatch.setattr(api_utils, "requests", BoomRequests())
+
+    assert api_utils.get_waste_metrics_api() is None
+    assert api_utils.list_waste_requests_api() is None
+    assert api_utils.create_waste_request_api({}) is None
+    assert api_utils.update_waste_request_api("wst_1", {}) is None
+    assert api_utils.delete_waste_request_api("wst_1") is None
+    assert api_utils.log_waste_action_api("wst_1", {}) is None
+    assert api_utils.assess_waste_fine_api("wst_1", {}) is None
+    assert api_utils.complete_waste_request_api("wst_1") is None
+    assert api_utils.cancel_waste_request_api("wst_1") is None
+    assert api_utils.get_unit_waste_summary_api("unit_101") is None
+    assert api_utils.session_submit_waste_api("s1", {}) is None
