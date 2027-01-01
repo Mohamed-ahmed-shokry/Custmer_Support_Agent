@@ -511,6 +511,7 @@ from api.pydantic_models import (
     SessionSummaryResponse,
     SessionTenantContextResponse,
     SessionTenantLinkRequest,
+    SessionWasteSubmitRequest,
     SLAAlertEvaluateRequest,
     SLAAlertEvaluateResponse,
     SLAAlertItem,
@@ -634,7 +635,11 @@ from api.pydantic_models import (
     VisitorPassListResponse,
     VisitorPassResponse,
     VisitorPassUpdateRequest,
+    WasteCancelRequest,
+    WasteCompleteRequest,
     WasteDeleteResponse,
+    WasteFineRequest,
+    WasteLogCreateRequest,
     WasteMetricsResponse,
     WasteRequestCreateRequest,
     WasteRequestItem,
@@ -11281,3 +11286,74 @@ def delete_waste_request_route(request_id: str):
 def get_unit_waste_summary_route(unit_id: str):
     """Retrieve waste & recycling compliance summary for a single unit."""
     return UnitWasteSummaryResponse(**waste_compliance.get_unit_waste_summary(unit_id))
+
+
+@app.post("/waste/{request_id}/logs", response_model=WasteRequestItem)
+def log_waste_action_route(request_id: str, request: WasteLogCreateRequest):
+    """Record an itemized hauler/disposal log and roll up fees."""
+    try:
+        updated = waste_compliance.log_waste_action(
+            request_id=request_id,
+            action_date=request.action_date,
+            action_type=request.action_type,
+            vendor_name=request.vendor_name,
+            volume_desc=request.volume_desc,
+            fee=request.fee,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Waste request not found: {request_id}")
+    return WasteRequestItem(**updated)
+
+
+@app.post("/waste/{request_id}/fine", response_model=WasteRequestItem)
+def assess_waste_fine_route(request_id: str, request: WasteFineRequest):
+    """Assess a compliance fine on a waste/recycling request."""
+    try:
+        updated = waste_compliance.assess_waste_fine(
+            request_id=request_id, fine_amount=request.fine_amount, notes=request.notes
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Waste request not found: {request_id}")
+    return WasteRequestItem(**updated)
+
+
+@app.post("/waste/{request_id}/complete", response_model=WasteRequestItem)
+def complete_waste_request_route(request_id: str, request: WasteCompleteRequest):
+    """Mark a waste/recycling request as completed."""
+    updated = waste_compliance.complete_waste_request(
+        request_id, resolution_notes=request.resolution_notes
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Waste request not found: {request_id}")
+    return WasteRequestItem(**updated)
+
+
+@app.post("/waste/{request_id}/cancel", response_model=WasteRequestItem)
+def cancel_waste_request_route(request_id: str, request: WasteCancelRequest):
+    """Cancel a waste/recycling request."""
+    updated = waste_compliance.cancel_waste_request(request_id, reason=request.reason)
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Waste request not found: {request_id}")
+    return WasteRequestItem(**updated)
+
+
+@app.post("/sessions/{session_id}/waste/submit", response_model=WasteRequestItem, status_code=201)
+def session_submit_waste_route(session_id: str, request: SessionWasteSubmitRequest):
+    """1-click waste/recycling request submission from an active support session."""
+    try:
+        created = waste_compliance.create_waste_request(
+            unit_id=request.unit_id,
+            category=request.category,
+            severity=request.severity,
+            description=request.description,
+            reported_by=request.reported_by,
+            session_id=session_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return WasteRequestItem(**created)
