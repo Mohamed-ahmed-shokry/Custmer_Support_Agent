@@ -9,7 +9,7 @@ from datetime import UTC
 from enum import StrEnum
 from typing import Any, cast
 
-from api import db_utils
+from api import db_utils, webhooks
 
 
 class KeyType(StrEnum):
@@ -245,3 +245,106 @@ def _row_to_key(
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }
+
+
+def create_key(  # noqa: PLR0913, PLR0917
+    unit_id: str,
+    key_tag: str,
+    key_type: str = "unit",
+    serial_ref: str = "",
+    lockbox_location: str = "",
+    notes: str = "",
+    session_id: str | None = None,
+) -> dict[str, Any]:
+    """Register a physical key or lockbox and emit key.created webhook."""
+    if not unit_id or not unit_id.strip():
+        raise ValueError("unit_id is required")
+    if not key_tag or not key_tag.strip():
+        raise ValueError("key_tag is required")
+    valid_type = _validate_enum(key_type, KeyType, "key_type")
+    init_keys_tables()
+    key_id = _generate_key_id()
+    now = _now_iso()
+    with _get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO key_inventory (
+                id, unit_id, key_tag, key_type, status, serial_ref,
+                lockbox_location, current_holder, rekey_required, rekey_cost,
+                notes, session_id, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, '', 0, 0.0, ?, ?, ?, ?)
+            """,
+            (
+                key_id,
+                unit_id.strip(),
+                key_tag.strip(),
+                valid_type,
+                KeyStatus.AVAILABLE.value,
+                serial_ref.strip(),
+                lockbox_location.strip(),
+                notes.strip(),
+                session_id,
+                now,
+                now,
+            ),
+        )
+        conn.commit()
+    created = get_key(key_id)
+    assert created is not None
+    webhooks.dispatch_event(
+        "key.created",
+        {"key_id": key_id, "unit_id": created["unit_id"], "key_type": valid_type},
+    )
+    return created
+
+
+def get_key(key_id: str) -> dict[str, Any] | None:
+    """Retrieve a single key record with its checkout history."""
+    init_keys_tables()
+    with _get_conn() as conn:
+        row = conn.execute("SELECT * FROM key_inventory WHERE id = ?", (key_id,)).fetchone()
+        if not row:
+            return None
+        logs = conn.execute(
+            "SELECT * FROM key_checkouts WHERE key_id = ? "
+            "ORDER BY checked_out_at DESC, created_at DESC",
+            (key_id,),
+        ).fetchall()
+    return _row_to_key(row, [_row_to_checkout(log) for log in logs])
+
+
+def list_keys(
+    unit_id: str | None = None,
+    key_type: str | None = None,
+    status: str | None = None,
+    overdue_only: bool = False,
+) -> list[dict[str, Any]]:
+    """List physical keys and lockboxes with optional filters."""
+    clauses: list[str] = []
+    params: list[Any] = []
+    if unit_id:
+        clauses.append("unit_id = ?")
+        params.append(unit_id.strip())
+    if key_type:
+        clauses.append("key_type = ?")
+        params.append(_validate_enum(key_type, KeyType, "key_type"))
+    if status:
+        clauses.append("status = ?")
+        params.append(_validate_enum(status, KeyStatus, "status"))
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    init_keys_tables()
+    with _get_conn() as conn:
+        rows = conn.execute(
+            f"SELECT * FROM key_inventory {where} ORDER BY created_at DESC", params
+        ).fetchall()
+        results: list[dict[str, Any]] = []
+        for row in rows:
+            logs = conn.execute(
+                "SELECT * FROM key_checkouts WHERE key_id = ? ORDER BY checked_out_at DESC",
+                (row["id"],),
+            ).fetchall()
+            item = _row_to_key(row, [_row_to_checkout(log) for log in logs])
+            if overdue_only and not item["has_overdue_checkout"]:
+                continue
+            results.append(item)
+    return results
