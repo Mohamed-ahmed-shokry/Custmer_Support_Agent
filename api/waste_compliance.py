@@ -629,3 +629,45 @@ def cancel_waste_request(request_id: str, reason: str = "") -> dict[str, Any] | 
             },
         )
     return updated
+
+
+def get_unit_waste_summary(unit_id: str) -> dict[str, Any]:
+    """Summarize waste/recycling requests, violations, and fines for a unit."""
+    items = list_waste_requests(unit_id=unit_id)
+    open_items = [r for r in items if r["status"] not in CLOSED_STATUSES]
+    future_pickups = sorted(
+        r["scheduled_date"]
+        for r in open_items
+        if r.get("scheduled_date") and r["scheduled_date"] >= _today().isoformat()
+    )
+    return {
+        "unit_id": unit_id,
+        "total_requests": len(items),
+        "open_requests": len(open_items),
+        "violation_count": sum(1 for r in open_items if r["is_violation"]),
+        "overdue_pickups": sum(1 for r in open_items if r["is_pickup_overdue"]),
+        "next_pickup_date": future_pickups[0] if future_pickups else None,
+        "total_disposal_fee": round(sum(r["total_disposal_fee"] for r in items), 2),
+        "total_fines": round(sum(r["fine_amount"] for r in items), 2),
+    }
+
+
+def get_waste_metrics() -> dict[str, Any]:
+    """Compute portfolio-wide waste, recycling, and bulk pickup KPIs."""
+    items = list_waste_requests()
+    open_items = [r for r in items if r["status"] not in CLOSED_STATUSES]
+    return {
+        "total_requests": len(items),
+        "open_requests": len(open_items),
+        "completed_requests": sum(1 for r in items if r["status"] == WasteStatus.COMPLETED.value),
+        "active_violations": sum(1 for r in open_items if r["is_violation"]),
+        "overdue_pickups": sum(1 for r in open_items if r["is_pickup_overdue"]),
+        "bulk_pickups_scheduled": sum(
+            1
+            for r in open_items
+            if r["category"] == WasteCategory.BULK_PICKUP.value
+            and r["status"] == WasteStatus.SCHEDULED.value
+        ),
+        "total_disposal_fees": round(sum(r["total_disposal_fee"] for r in items), 2),
+        "total_fines": round(sum(r["fine_amount"] for r in items), 2),
+    }
