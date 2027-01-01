@@ -348,3 +348,70 @@ def list_keys(
                 continue
             results.append(item)
     return results
+
+
+_UPDATABLE_FIELDS = {
+    "key_tag",
+    "key_type",
+    "status",
+    "serial_ref",
+    "lockbox_location",
+    "notes",
+    "rekey_required",
+    "rekey_cost",
+}
+
+
+def _normalize_key_update(key: str, raw_value: Any) -> Any:
+    if key == "key_type":
+        return _validate_enum(str(raw_value), KeyType, "key_type")
+    if key == "status":
+        return _validate_enum(str(raw_value), KeyStatus, "status")
+    if key == "rekey_required":
+        return int(bool(raw_value))
+    if key == "rekey_cost":
+        val = float(raw_value)
+        if val < 0:
+            raise ValueError("rekey_cost cannot be negative")
+        return val
+    if isinstance(raw_value, str):
+        return raw_value.strip()
+    return raw_value
+
+
+def update_key(key_id: str, **updates: Any) -> dict[str, Any] | None:
+    """Update mutable fields on a key record and emit key.updated webhook."""
+    existing = get_key(key_id)
+    if not existing:
+        return None
+    set_clauses: list[str] = []
+    params: list[Any] = []
+    for key, raw_value in updates.items():
+        if key not in _UPDATABLE_FIELDS or raw_value is None:
+            continue
+        set_clauses.append(f"{key} = ?")
+        params.append(_normalize_key_update(key, raw_value))
+    if not set_clauses:
+        return existing
+    set_clauses.append("updated_at = ?")
+    params.append(_now_iso())
+    params.append(key_id)
+    with _get_conn() as conn:
+        conn.execute(f"UPDATE key_inventory SET {', '.join(set_clauses)} WHERE id = ?", params)
+        conn.commit()
+    updated = get_key(key_id)
+    if updated:
+        webhooks.dispatch_event(
+            "key.updated",
+            {"key_id": key_id, "unit_id": updated["unit_id"], "status": updated["status"]},
+        )
+    return updated
+
+
+def delete_key(key_id: str) -> bool:
+    """Delete a key inventory record (cascades checkouts)."""
+    init_keys_tables()
+    with _get_conn() as conn:
+        cur = conn.execute("DELETE FROM key_inventory WHERE id = ?", (key_id,))
+        conn.commit()
+    return cur.rowcount > 0
