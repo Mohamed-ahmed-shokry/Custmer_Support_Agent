@@ -538,3 +538,94 @@ def log_waste_action(  # noqa: PLR0913, PLR0917
             },
         )
     return updated
+
+
+def assess_waste_fine(
+    request_id: str, fine_amount: float, notes: str = ""
+) -> dict[str, Any] | None:
+    """Assess a compliance fine on a waste/recycling request and emit waste.fined."""
+    existing = get_waste_request(request_id)
+    if not existing:
+        return None
+    if fine_amount < 0:
+        raise ValueError("fine_amount cannot be negative")
+    now = _now_iso()
+    merged_notes = notes.strip() or existing["resolution_notes"]
+    new_fine = round(float(existing["fine_amount"]) + float(fine_amount), 2)
+    with _get_conn() as conn:
+        conn.execute(
+            """
+            UPDATE waste_requests
+            SET status = ?, fine_amount = ?, resolution_notes = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (WasteStatus.FINED.value, new_fine, merged_notes, now, request_id),
+        )
+        conn.commit()
+    updated = get_waste_request(request_id)
+    if updated:
+        webhooks.dispatch_event(
+            "waste.fined",
+            {
+                "request_id": request_id,
+                "unit_id": updated["unit_id"],
+                "fine_amount": new_fine,
+            },
+        )
+    return updated
+
+
+def complete_waste_request(request_id: str, resolution_notes: str = "") -> dict[str, Any] | None:
+    """Mark a waste/recycling request as completed and emit waste.completed."""
+    existing = get_waste_request(request_id)
+    if not existing:
+        return None
+    now = _now_iso()
+    notes = resolution_notes.strip() or existing["resolution_notes"]
+    with _get_conn() as conn:
+        conn.execute(
+            """
+            UPDATE waste_requests
+            SET status = ?, resolution_notes = ?, completed_at = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (WasteStatus.COMPLETED.value, notes, _today().isoformat(), now, request_id),
+        )
+        conn.commit()
+    updated = get_waste_request(request_id)
+    if updated:
+        webhooks.dispatch_event(
+            "waste.completed",
+            {"request_id": request_id, "unit_id": updated["unit_id"]},
+        )
+    return updated
+
+
+def cancel_waste_request(request_id: str, reason: str = "") -> dict[str, Any] | None:
+    """Cancel a waste/recycling request."""
+    existing = get_waste_request(request_id)
+    if not existing:
+        return None
+    now = _now_iso()
+    notes = reason.strip() or existing["resolution_notes"]
+    with _get_conn() as conn:
+        conn.execute(
+            """
+            UPDATE waste_requests
+            SET status = ?, resolution_notes = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (WasteStatus.CANCELLED.value, notes, now, request_id),
+        )
+        conn.commit()
+    updated = get_waste_request(request_id)
+    if updated:
+        webhooks.dispatch_event(
+            "waste.updated",
+            {
+                "request_id": request_id,
+                "unit_id": updated["unit_id"],
+                "status": WasteStatus.CANCELLED.value,
+            },
+        )
+    return updated
