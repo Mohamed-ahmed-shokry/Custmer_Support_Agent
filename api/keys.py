@@ -415,3 +415,116 @@ def delete_key(key_id: str) -> bool:
         cur = conn.execute("DELETE FROM key_inventory WHERE id = ?", (key_id,))
         conn.commit()
     return cur.rowcount > 0
+
+
+def checkout_key(  # noqa: PLR0913, PLR0917
+    key_id: str,
+    borrower_name: str,
+    borrower_role: str = "vendor",
+    purpose: str = "",
+    due_date: str | None = None,
+    notes: str = "",
+) -> dict[str, Any] | None:
+    """Check out an available key and record a chain-of-custody audit entry."""
+    existing = get_key(key_id)
+    if not existing:
+        return None
+    if not borrower_name or not borrower_name.strip():
+        raise ValueError("borrower_name is required")
+    if existing["status"] == KeyStatus.CHECKED_OUT.value:
+        raise ValueError(f"Key '{key_id}' is already checked out")
+    if existing["status"] in {KeyStatus.LOST.value, KeyStatus.RETIRED.value}:
+        raise ValueError(f"Key '{key_id}' cannot be checked out while '{existing['status']}'")
+    co_id = _generate_checkout_id()
+    now = _now_iso()
+    today_str = _today().isoformat()
+    with _get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO key_checkouts (
+                id, key_id, borrower_name, borrower_role, purpose,
+                checked_out_at, due_date, returned_at, notes, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+            """,
+            (
+                co_id,
+                key_id,
+                borrower_name.strip(),
+                borrower_role.strip() or "vendor",
+                purpose.strip(),
+                today_str,
+                due_date,
+                notes.strip(),
+                now,
+            ),
+        )
+        conn.execute(
+            """
+            UPDATE key_inventory
+            SET status = ?, current_holder = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (KeyStatus.CHECKED_OUT.value, borrower_name.strip(), now, key_id),
+        )
+        conn.commit()
+    updated = get_key(key_id)
+    if updated:
+        webhooks.dispatch_event(
+            "key.checked_out",
+            {
+                "key_id": key_id,
+                "checkout_id": co_id,
+                "unit_id": updated["unit_id"],
+                "borrower_name": borrower_name.strip(),
+            },
+        )
+    return updated
+
+
+def return_key(key_id: str, notes: str = "") -> dict[str, Any] | None:
+    """Return a checked-out key and close the active checkout entry."""
+    existing = get_key(key_id)
+    if not existing:
+        return None
+    now = _now_iso()
+    today_str = _today().isoformat()
+    with _get_conn() as conn:
+        if notes.strip():
+            conn.execute(
+                """
+                UPDATE key_checkouts
+                SET returned_at = ?, notes = ?
+                WHERE key_id = ? AND returned_at IS NULL
+                """,
+                (today_str, notes.strip(), key_id),
+            )
+        else:
+            conn.execute(
+                """
+                UPDATE key_checkouts
+                SET returned_at = ?
+                WHERE key_id = ? AND returned_at IS NULL
+                """,
+                (today_str, key_id),
+            )
+        next_status = (
+            KeyStatus.REKEY_PENDING.value
+            if existing["rekey_required"]
+            else KeyStatus.AVAILABLE.value
+        )
+        conn.execute(
+            """
+            UPDATE key_inventory
+            SET status = ?, current_holder = '', updated_at = ?
+            WHERE id = ?
+            """,
+            (next_status, now, key_id),
+        )
+        conn.commit()
+    updated = get_key(key_id)
+    if updated:
+        webhooks.dispatch_event(
+            "key.returned",
+            {"key_id": key_id, "unit_id": updated["unit_id"], "status": updated["status"]},
+        )
+    return updated
