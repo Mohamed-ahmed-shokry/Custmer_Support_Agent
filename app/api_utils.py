@@ -8372,3 +8372,186 @@ def session_report_lost_key_api(
         "reporting lost key from session",
         json=payload,
     )
+
+
+# --- Trash, Recycling & Bulk Pickup Compliance API Helpers (v0.64.0) ---
+
+
+def _waste_call(  # noqa: PLR0913, PLR0917
+    method: str,
+    path: str,
+    expected_status: int,
+    failure_message: str,
+    error_context: str,
+    **kwargs: Any,
+) -> dict[str, Any] | None:
+    """Helper to execute waste & recycling compliance API calls."""
+    try:
+        response = getattr(requests, method)(
+            f"{API_BASE_URL}{path}",
+            headers=_request_headers(),
+            timeout=10,
+            **kwargs,
+        )
+        if response.status_code == expected_status:
+            return cast(dict[str, Any], response.json())
+        show_api_error(failure_message, response)
+    except Exception as exc:
+        st.error(f"An error occurred while {error_context}: {exc}")
+    return None
+
+
+def get_waste_metrics_api() -> dict[str, Any] | None:
+    """Fetch portfolio-wide waste, recycling, and bulk pickup KPIs."""
+    return _waste_call(
+        "get",
+        "/waste/metrics",
+        HTTP_OK,
+        "Failed to fetch waste compliance metrics",
+        "fetching waste compliance metrics",
+    )
+
+
+def list_waste_requests_api(
+    unit_id: str | None = None,
+    category: str | None = None,
+    status: str | None = None,
+    violations_only: bool = False,
+    overdue_only: bool = False,
+) -> dict[str, Any] | None:
+    """List waste & recycling requests with optional filters."""
+    params: dict[str, Any] = {}
+    if unit_id:
+        params["unit_id"] = unit_id
+    if category:
+        params["category"] = category
+    if status:
+        params["status"] = status
+    if violations_only:
+        params["violations_only"] = "true"
+    if overdue_only:
+        params["overdue_only"] = "true"
+    return _waste_call(
+        "get",
+        "/waste",
+        HTTP_OK,
+        "Failed to list waste requests",
+        "listing waste requests",
+        params=params,
+    )
+
+
+def create_waste_request_api(payload: dict[str, Any]) -> dict[str, Any] | None:
+    """Create a new waste/recycling request or violation."""
+    return _waste_call(
+        "post",
+        "/waste",
+        HTTP_CREATED,
+        "Failed to create waste request",
+        "creating waste request",
+        json=payload,
+    )
+
+
+def update_waste_request_api(
+    request_id: str, payload: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Update mutable fields on a waste request."""
+    return _waste_call(
+        "patch",
+        f"/waste/{request_id}",
+        HTTP_OK,
+        f"Failed to update waste request '{request_id}'",
+        "updating waste request",
+        json=payload,
+    )
+
+
+def delete_waste_request_api(request_id: str) -> dict[str, Any] | None:
+    """Delete a waste request."""
+    return _waste_call(
+        "delete",
+        f"/waste/{request_id}",
+        HTTP_OK,
+        f"Failed to delete waste request '{request_id}'",
+        "deleting waste request",
+    )
+
+
+def log_waste_action_api(request_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+    """Log a hauler/disposal fee entry on a waste request."""
+    return _waste_call(
+        "post",
+        f"/waste/{request_id}/logs",
+        HTTP_OK,
+        f"Failed to log action for waste request '{request_id}'",
+        "logging waste action",
+        json=payload,
+    )
+
+
+def assess_waste_fine_api(
+    request_id: str, payload: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Assess a compliance fine on a waste request."""
+    return _waste_call(
+        "post",
+        f"/waste/{request_id}/fine",
+        HTTP_OK,
+        f"Failed to assess fine for waste request '{request_id}'",
+        "assessing waste fine",
+        json=payload,
+    )
+
+
+def complete_waste_request_api(
+    request_id: str, payload: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
+    """Mark a waste request as completed."""
+    return _waste_call(
+        "post",
+        f"/waste/{request_id}/complete",
+        HTTP_OK,
+        f"Failed to complete waste request '{request_id}'",
+        "completing waste request",
+        json=payload or {},
+    )
+
+
+def cancel_waste_request_api(
+    request_id: str, payload: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
+    """Cancel a waste request."""
+    return _waste_call(
+        "post",
+        f"/waste/{request_id}/cancel",
+        HTTP_OK,
+        f"Failed to cancel waste request '{request_id}'",
+        "cancelling waste request",
+        json=payload or {},
+    )
+
+
+def get_unit_waste_summary_api(unit_id: str) -> dict[str, Any] | None:
+    """Fetch unit-scoped waste & recycling summary."""
+    return _waste_call(
+        "get",
+        f"/units/{unit_id}/waste/summary",
+        HTTP_OK,
+        f"Failed to fetch waste summary for unit '{unit_id}'",
+        "fetching unit waste summary",
+    )
+
+
+def session_submit_waste_api(
+    session_id: str, payload: dict[str, Any]
+) -> dict[str, Any] | None:
+    """1-click waste/recycling submission from an active support session."""
+    return _waste_call(
+        "post",
+        f"/sessions/{session_id}/waste/submit",
+        HTTP_CREATED,
+        f"Failed to submit waste request for session '{session_id}'",
+        "submitting waste request from session",
+        json=payload,
+    )
