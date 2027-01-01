@@ -598,3 +598,45 @@ def complete_rekey(
             },
         )
     return updated
+
+
+def get_unit_keys_summary(unit_id: str) -> dict[str, Any]:
+    """Summarize physical keys, checkouts, and rekey needs for a single unit."""
+    items = list_keys(unit_id=unit_id)
+    active_items = [k for k in items if k["status"] not in CLOSED_STATUSES]
+    return {
+        "unit_id": unit_id,
+        "total_keys": len(active_items),
+        "available_count": sum(1 for k in active_items if k["status"] == KeyStatus.AVAILABLE.value),
+        "checked_out_count": sum(
+            1 for k in active_items if k["status"] == KeyStatus.CHECKED_OUT.value
+        ),
+        "overdue_count": sum(1 for k in active_items if k["has_overdue_checkout"]),
+        "lost_count": sum(1 for k in active_items if k["status"] == KeyStatus.LOST.value),
+        "rekey_pending_count": sum(
+            1 for k in active_items if k["status"] == KeyStatus.REKEY_PENDING.value
+        ),
+        "total_rekey_cost": round(sum(k["rekey_cost"] for k in items), 2),
+    }
+
+
+def get_key_metrics() -> dict[str, Any]:
+    """Compute portfolio-wide physical key, master-key, and rekey KPIs."""
+    items = list_keys()
+    active_items = [k for k in items if k["status"] not in CLOSED_STATUSES]
+    return {
+        "total_keys": len(active_items),
+        "master_keys_count": sum(
+            1 for k in active_items if k["key_type"] == KeyType.MASTER.value
+        ),
+        "available_count": sum(1 for k in active_items if k["status"] == KeyStatus.AVAILABLE.value),
+        "checked_out_count": sum(
+            1 for k in active_items if k["status"] == KeyStatus.CHECKED_OUT.value
+        ),
+        "overdue_checkouts": sum(1 for k in active_items if k["has_overdue_checkout"]),
+        "lost_count": sum(1 for k in active_items if k["status"] == KeyStatus.LOST.value),
+        "rekey_pending_count": sum(
+            1 for k in active_items if k["status"] == KeyStatus.REKEY_PENDING.value
+        ),
+        "total_rekey_cost": round(sum(k["rekey_cost"] for k in items), 2),
+    }
