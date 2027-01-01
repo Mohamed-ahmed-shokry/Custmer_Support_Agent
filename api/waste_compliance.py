@@ -7,7 +7,7 @@ import secrets
 import sqlite3
 from datetime import UTC
 from enum import StrEnum
-from typing import cast
+from typing import Any, cast
 
 from api import db_utils
 
@@ -243,3 +243,53 @@ def _seed_default_waste_requests(conn: sqlite3.Connection) -> None:
             now,
         ),
     )
+
+
+def _validate_enum(value: str, enum_cls: type[StrEnum], label: str) -> str:
+    cleaned = value.strip().lower()
+    valid = {m.value for m in enum_cls}
+    if cleaned not in valid:
+        raise ValueError(f"Invalid {label} '{value}'. Must be one of: {sorted(valid)}")
+    return cleaned
+
+
+def _row_to_log(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "request_id": row["request_id"],
+        "action_date": row["action_date"],
+        "action_type": row["action_type"],
+        "vendor_name": row["vendor_name"],
+        "volume_desc": row["volume_desc"],
+        "fee": float(row["fee"]),
+        "notes": row["notes"],
+        "created_at": row["created_at"],
+    }
+
+
+def _row_to_request(
+    row: sqlite3.Row, logs: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    status = row["status"]
+    scheduled_date = row["scheduled_date"]
+    return {
+        "id": row["id"],
+        "unit_id": row["unit_id"],
+        "category": row["category"],
+        "severity": row["severity"],
+        "status": status,
+        "description": row["description"],
+        "reported_by": row["reported_by"],
+        "scheduled_date": scheduled_date,
+        "is_pickup_overdue": compute_is_pickup_overdue(status, scheduled_date),
+        "is_violation": row["category"] in VIOLATION_CATEGORIES,
+        "hauler_name": row["hauler_name"],
+        "total_disposal_fee": float(row["total_disposal_fee"]),
+        "fine_amount": float(row["fine_amount"]),
+        "resolution_notes": row["resolution_notes"],
+        "completed_at": row["completed_at"],
+        "session_id": row["session_id"],
+        "logs": logs if logs is not None else [],
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
