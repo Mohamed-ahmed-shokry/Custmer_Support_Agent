@@ -2920,14 +2920,14 @@ Via the API and Streamlit UI, property managers, porters, and support agents can
 6. Operate requests, pickup completion, and compliance KPIs from a 3-tab Streamlit sidebar board (`♻️ Waste & Recycling`) and 1-click session quick-request widget.
 
 ### Acceptance Criteria
-- [ ] **AC1**: Core engine & SQLite schema (`api/waste_compliance.py`) with `waste_requests` and `waste_logs`, deterministic seeds, CRUD, itemized log/fee rollup, overdue pickup detection, fine/complete/cancel workflows, unit summaries, and KPIs.
-- [ ] **AC2**: 13 Pydantic request/response schemas (7 request, 6 response in `api/pydantic_models.py`) and 6 `waste.*` webhook events (`api/db_utils.py`).
-- [ ] **AC3**: FastAPI endpoints for `/waste/*`, `/units/{unit_id}/waste/summary`, and `/sessions/{session_id}/waste/submit`.
-- [ ] **AC4**: RAG prompt grounding block `[UNIT WASTE & RECYCLING COMPLIANCE]` and 5 macro variables (`api/tenant_context.py`).
-- [ ] **AC5**: Streamlit API client helpers (`app/api_utils.py`).
-- [ ] **AC6**: 3-tab Streamlit sidebar board (`♻️ Waste & Recycling`) and 1-click session quick-request widget (`app/sidebar.py`).
-- [ ] **AC7**: Unit, route, RAG, client, and UI tests with >= 80% total coverage.
-- [ ] **AC8**: Version bumped to `0.64.0` and docs updated (`docs/API.md`, `README.md`, `ROADMAP.md`, `docs/PROGRESS.md`).
+- [x] **AC1**: Core engine & SQLite schema (`api/waste_compliance.py`) with `waste_requests` and `waste_logs`, deterministic seeds, CRUD, itemized log/fee rollup, overdue pickup detection, fine/complete/cancel workflows, unit summaries, and KPIs.
+- [x] **AC2**: 13 Pydantic request/response schemas (7 request, 6 response in `api/pydantic_models.py`) and 6 `waste.*` webhook events (`api/db_utils.py`).
+- [x] **AC3**: FastAPI endpoints for `/waste/*`, `/units/{unit_id}/waste/summary`, and `/sessions/{session_id}/waste/submit`.
+- [x] **AC4**: RAG prompt grounding block `[UNIT WASTE & RECYCLING COMPLIANCE]` and 5 macro variables (`api/tenant_context.py`).
+- [x] **AC5**: Streamlit API client helpers (`app/api_utils.py`).
+- [x] **AC6**: 3-tab Streamlit sidebar board (`♻️ Waste & Recycling`) and 1-click session quick-request widget (`app/sidebar.py`).
+- [x] **AC7**: Unit, route, RAG, client, and UI tests with >= 80% total coverage.
+- [x] **AC8**: Version bumped to `0.64.0` and docs updated (`docs/API.md`, `README.md`, `ROADMAP.md`, `docs/PROGRESS.md`).
 - [ ] **AC9**: All local CI-parity checks and remote GitHub Actions CI workflow runs pass 100%.
 
 ### Validation & CI Plan
@@ -2942,12 +2942,12 @@ Via the API and Streamlit UI, property managers, porters, and support agents can
 - Municipal portal auto-filing (deferred to future regulatory automation phase).
 
 ### Micro-Task Breakdown
-- [ ] Task 1: Define v0.64.0 phase scope in `ROADMAP.md` and `docs/PROGRESS.md`.
-- [ ] Task 2: Implement `api/waste_compliance.py` with unit tests.
-- [ ] Task 3: Register `waste.*` webhook events and add Pydantic schemas.
-- [ ] Task 4: Add FastAPI endpoints and session submission route with integration tests.
-- [ ] Task 5: Add RAG prompt grounding and macro variables with tests.
-- [ ] Task 6: Add Streamlit client API helpers with tests.
-- [ ] Task 7: Add Streamlit UI operations board and session widget with UI tests.
-- [ ] Task 8: Bump version to `0.64.0` and update documentation.
+- [x] Task 1: Define v0.64.0 phase scope in `ROADMAP.md` and `docs/PROGRESS.md`.
+- [x] Task 2: Implement `api/waste_compliance.py` with unit tests.
+- [x] Task 3: Register `waste.*` webhook events and add Pydantic schemas.
+- [x] Task 4: Add FastAPI endpoints and session submission route with integration tests.
+- [x] Task 5: Add RAG prompt grounding and macro variables with tests.
+- [x] Task 6: Add Streamlit client API helpers with tests.
+- [x] Task 7: Add Streamlit UI operations board and session widget with UI tests.
+- [x] Task 8: Bump version to `0.64.0` and update documentation.
 - [ ] Task 9: Self-review, local CI-parity verification, push, remote CI green check, and Draft PR.
