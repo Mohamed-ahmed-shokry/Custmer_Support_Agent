@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import datetime
 import secrets
+import sqlite3
 from datetime import UTC
 from enum import StrEnum
+from typing import cast
+
+from api import db_utils
 
 
 class KeyType(StrEnum):
@@ -60,3 +64,56 @@ def compute_is_checkout_overdue(due_date: str | None, returned_at: str | None) -
     except ValueError:
         return False
     return due < _today()
+
+
+def _get_conn() -> sqlite3.Connection:
+    conn = cast(sqlite3.Connection, db_utils.get_db_connection())
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+def init_keys_tables() -> None:
+    """Create key_inventory and key_checkouts tables and indexes."""
+    with _get_conn() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS key_inventory (
+                id TEXT PRIMARY KEY,
+                unit_id TEXT NOT NULL,
+                key_tag TEXT NOT NULL,
+                key_type TEXT NOT NULL DEFAULT 'unit',
+                status TEXT NOT NULL DEFAULT 'available',
+                serial_ref TEXT NOT NULL DEFAULT '',
+                lockbox_location TEXT NOT NULL DEFAULT '',
+                current_holder TEXT NOT NULL DEFAULT '',
+                rekey_required INTEGER NOT NULL DEFAULT 0,
+                rekey_cost REAL NOT NULL DEFAULT 0.0,
+                notes TEXT NOT NULL DEFAULT '',
+                session_id TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS key_checkouts (
+                id TEXT PRIMARY KEY,
+                key_id TEXT NOT NULL,
+                borrower_name TEXT NOT NULL,
+                borrower_role TEXT NOT NULL DEFAULT 'vendor',
+                purpose TEXT NOT NULL DEFAULT '',
+                checked_out_at TEXT NOT NULL,
+                due_date TEXT,
+                returned_at TEXT,
+                notes TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (key_id) REFERENCES key_inventory (id) ON DELETE CASCADE
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_key_inventory_unit ON key_inventory(unit_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_key_inventory_type ON key_inventory(key_type)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_key_inventory_status ON key_inventory(status)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_key_checkouts_key ON key_checkouts(key_id)")
+        conn.commit()
