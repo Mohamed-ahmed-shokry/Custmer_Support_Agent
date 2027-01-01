@@ -405,6 +405,12 @@ VALID_WEBHOOK_EVENTS = {
     "pest.treated",
     "pest.follow_up_overdue",
     "pest.resolved",
+    "key.created",
+    "key.updated",
+    "key.checked_out",
+    "key.returned",
+    "key.lost",
+    "key.rekeyed",
 }
 
 _CREATE_KNOWLEDGE_GAPS_TABLE = (
