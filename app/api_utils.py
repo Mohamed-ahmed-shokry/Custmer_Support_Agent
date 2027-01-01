@@ -8194,3 +8194,181 @@ def session_submit_pest_report_api(
         "submitting pest report from session",
         json=payload,
     )
+
+
+# --- Key & Lockbox Inventory API Helpers (v0.63.0) ---
+
+
+def _key_call(  # noqa: PLR0913, PLR0917
+    method: str,
+    path: str,
+    expected_status: int,
+    failure_message: str,
+    error_context: str,
+    **kwargs: Any,
+) -> dict[str, Any] | None:
+    """Helper to execute key & lockbox inventory API calls."""
+    try:
+        response = getattr(requests, method)(
+            f"{API_BASE_URL}{path}",
+            headers=_request_headers(),
+            timeout=10,
+            **kwargs,
+        )
+        if response.status_code == expected_status:
+            return cast(dict[str, Any], response.json())
+        show_api_error(failure_message, response)
+    except Exception as exc:
+        st.error(f"An error occurred while {error_context}: {exc}")
+    return None
+
+
+def get_key_metrics_api() -> dict[str, Any] | None:
+    """Fetch portfolio-wide physical key & rekey KPIs."""
+    return _key_call(
+        "get",
+        "/keys/metrics",
+        HTTP_OK,
+        "Failed to fetch key metrics",
+        "fetching key metrics",
+    )
+
+
+def list_keys_api(
+    unit_id: str | None = None,
+    key_type: str | None = None,
+    status: str | None = None,
+    overdue_only: bool = False,
+) -> dict[str, Any] | None:
+    """List physical keys and lockboxes with optional filters."""
+    params: dict[str, Any] = {}
+    if unit_id:
+        params["unit_id"] = unit_id
+    if key_type:
+        params["key_type"] = key_type
+    if status:
+        params["status"] = status
+    if overdue_only:
+        params["overdue_only"] = "true"
+    return _key_call(
+        "get",
+        "/keys",
+        HTTP_OK,
+        "Failed to list keys",
+        "listing keys",
+        params=params,
+    )
+
+
+def create_key_api(payload: dict[str, Any]) -> dict[str, Any] | None:
+    """Register a new physical key or lockbox."""
+    return _key_call(
+        "post",
+        "/keys",
+        HTTP_CREATED,
+        "Failed to create key",
+        "creating key",
+        json=payload,
+    )
+
+
+def update_key_api(key_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+    """Update mutable fields on a key record."""
+    return _key_call(
+        "patch",
+        f"/keys/{key_id}",
+        HTTP_OK,
+        f"Failed to update key '{key_id}'",
+        "updating key",
+        json=payload,
+    )
+
+
+def delete_key_api(key_id: str) -> dict[str, Any] | None:
+    """Delete a key inventory record."""
+    return _key_call(
+        "delete",
+        f"/keys/{key_id}",
+        HTTP_OK,
+        f"Failed to delete key '{key_id}'",
+        "deleting key",
+    )
+
+
+def checkout_key_api(key_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+    """Check out a physical key with chain-of-custody tracking."""
+    return _key_call(
+        "post",
+        f"/keys/{key_id}/checkout",
+        HTTP_OK,
+        f"Failed to check out key '{key_id}'",
+        "checking out key",
+        json=payload,
+    )
+
+
+def return_key_api(
+    key_id: str, payload: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
+    """Return a checked-out key."""
+    return _key_call(
+        "post",
+        f"/keys/{key_id}/return",
+        HTTP_OK,
+        f"Failed to return key '{key_id}'",
+        "returning key",
+        json=payload or {},
+    )
+
+
+def report_key_lost_api(
+    key_id: str, payload: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
+    """Report a key as lost."""
+    return _key_call(
+        "post",
+        f"/keys/{key_id}/report-lost",
+        HTTP_OK,
+        f"Failed to report key '{key_id}' lost",
+        "reporting lost key",
+        json=payload or {},
+    )
+
+
+def complete_rekey_api(
+    key_id: str, payload: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
+    """Complete a pending rekeying operation."""
+    return _key_call(
+        "post",
+        f"/keys/{key_id}/rekey",
+        HTTP_OK,
+        f"Failed to complete rekey for key '{key_id}'",
+        "completing key rekey",
+        json=payload or {},
+    )
+
+
+def get_unit_keys_summary_api(unit_id: str) -> dict[str, Any] | None:
+    """Fetch unit-scoped physical key summary."""
+    return _key_call(
+        "get",
+        f"/units/{unit_id}/keys/summary",
+        HTTP_OK,
+        f"Failed to fetch key summary for unit '{unit_id}'",
+        "fetching unit key summary",
+    )
+
+
+def session_report_lost_key_api(
+    session_id: str, payload: dict[str, Any]
+) -> dict[str, Any] | None:
+    """1-click lost key report from an active support session."""
+    return _key_call(
+        "post",
+        f"/sessions/{session_id}/keys/report-lost",
+        HTTP_CREATED,
+        f"Failed to report lost key for session '{session_id}'",
+        "reporting lost key from session",
+        json=payload,
+    )
