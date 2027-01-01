@@ -1748,3 +1748,21 @@ eeds_repair or end_of_life condition
 | `POST` | `/keys/{key_id}/rekey` | Complete a pending rekey and record cost |
 | `GET` | `/units/{unit_id}/keys/summary` | Unit-scoped physical key & lockbox summary |
 | `POST` | `/sessions/{session_id}/keys/report-lost` | 1-click lost key report from a support session |
+
+
+## Trash, Recycling & Bulk Pickup Compliance (v0.64.0)
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/waste/metrics` | Portfolio-wide waste, recycling, bulk pickup, and fine KPIs |
+| `POST` | `/waste` | Create a new waste/recycling request or violation |
+| `GET` | `/waste` | List requests (`unit_id`, `category`, `status`, `violations_only`, `overdue_only`) |
+| `GET` | `/waste/{request_id}` | Retrieve a waste request with itemized action/fee logs |
+| `PATCH` | `/waste/{request_id}` | Update mutable fields on a waste request |
+| `DELETE` | `/waste/{request_id}` | Delete a waste request (cascades logs) |
+| `POST` | `/waste/{request_id}/logs` | Record a hauler/disposal log and roll up disposal fees |
+| `POST` | `/waste/{request_id}/fine` | Assess a compliance fine |
+| `POST` | `/waste/{request_id}/complete` | Mark a waste request as completed |
+| `POST` | `/waste/{request_id}/cancel` | Cancel a waste request |
+| `GET` | `/units/{unit_id}/waste/summary` | Unit-scoped waste & recycling compliance summary |
+| `POST` | `/sessions/{session_id}/waste/submit` | 1-click waste/recycling submission from a support session |

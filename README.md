@@ -358,3 +358,12 @@ model-backed paths. `make test-e2e` runs the same command.
 - **FastAPI Endpoints**: Full CRUD + checkout/return/report-lost/rekey workflows under `/keys/*`, `/units/{unit_id}/keys/summary`, and 1-click session reporting at `/sessions/{session_id}/keys/report-lost`.
 - **RAG Grounding & Macros**: `[UNIT KEYS & LOCKBOXES]` context block plus 5 macro variables (`{key_total_count}`, `{key_checked_out_count}`, `{key_overdue_count}`, `{key_lost_count}`, `{key_rekey_pending_count}`).
 - **Streamlit UI**: 3-tab `🔑 Keys & Lockboxes` sidebar board (`Key Inventory`, `Add Key`, `Audit KPIs`) and 1-click `🔑 Quick Lost Key Report` session widget.
+
+
+## What's New in v0.64.0 — Trash, Recycling & Bulk Pickup Compliance
+
+- **Core Engine (`api/waste_compliance.py`)**: Track unit waste/recycling requests and violations (`waste_requests`) plus itemized hauler/disposal fee logs (`waste_logs`) with overdue pickup detection, automatic disposal fee rollups, compliance fine assessment, and portfolio KPIs.
+- **Webhooks & Schemas**: 6 `waste.*` webhook events (`waste.created`, `waste.updated`, `waste.scheduled`, `waste.log_added`, `waste.fined`, `waste.completed`) and 13 Pydantic request/response models (7 request, 6 response).
+- **FastAPI Endpoints**: Full CRUD + log/fine/complete/cancel workflows under `/waste/*`, `/units/{unit_id}/waste/summary`, and 1-click session submission at `/sessions/{session_id}/waste/submit`.
+- **RAG Grounding & Macros**: `[UNIT WASTE & RECYCLING COMPLIANCE]` context block plus 5 macro variables (`{waste_open_count}`, `{waste_violation_count}`, `{waste_overdue_count}`, `{waste_next_pickup_date}`, `{waste_total_fines}`).
+- **Streamlit UI**: 3-tab `♻️ Waste & Recycling` sidebar board (`Active Requests`, `New Request`, `Compliance KPIs`) and 1-click `♻️ Quick Waste / Bulk Pickup` session widget.

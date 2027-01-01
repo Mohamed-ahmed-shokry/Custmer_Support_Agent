@@ -33,6 +33,7 @@ from api import (
     unit_transfers,
     utilities,
     vendors,
+    waste_compliance,
 )
 from api.db_utils import (
     get_session_tenant_context,
@@ -1618,6 +1619,10 @@ def build_tenant_rag_context(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917
     if resolved_unit_id:
         keys_summary = keys.get_unit_keys_summary(resolved_unit_id)
 
+    waste_summary: dict[str, Any] | None = None
+    if resolved_unit_id:
+        waste_summary = waste_compliance.get_unit_waste_summary(resolved_unit_id)
+
     if (
         not tenant
         and not unit
@@ -1797,6 +1802,12 @@ def build_tenant_rag_context(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917
         if lines:
             lines.append("")
         lines.extend(key_lines)
+
+    waste_lines = _format_waste_lines(waste_summary)
+    if waste_lines:
+        if lines:
+            lines.append("")
+        lines.extend(waste_lines)
 
     return "\n".join(lines)
 
@@ -2323,6 +2334,41 @@ def _extract_key_vars(keys_summary: dict[str, Any] | None) -> dict[str, str]:
     return vars_dict
 
 
+def _format_waste_lines(waste_summary: dict[str, Any] | None) -> list[str]:
+    """Format unit waste & recycling summary for conversational RAG grounding."""
+    if not waste_summary or not waste_summary.get("total_requests"):
+        return []
+    lines = ["[UNIT WASTE & RECYCLING COMPLIANCE]"]
+    lines.append(
+        f"Open Requests: {waste_summary.get('open_requests', 0)} "
+        f"| Active Violations: {waste_summary.get('violation_count', 0)} "
+        f"| Overdue Pickups: {waste_summary.get('overdue_pickups', 0)} "
+        f"| Next Pickup: {waste_summary.get('next_pickup_date') or 'N/A'} "
+        f"| Total Fines: ${float(waste_summary.get('total_fines', 0.0)):.2f}"
+    )
+    lines.append("[END UNIT WASTE & RECYCLING COMPLIANCE]")
+    return lines
+
+
+def _extract_waste_vars(waste_summary: dict[str, Any] | None) -> dict[str, str]:
+    """Extract waste & recycling template macro variables."""
+    vars_dict: dict[str, str] = {
+        "waste_open_count": "0",
+        "waste_violation_count": "0",
+        "waste_overdue_count": "0",
+        "waste_next_pickup_date": "N/A",
+        "waste_total_fines": "0.00",
+    }
+    if not waste_summary:
+        return vars_dict
+    vars_dict["waste_open_count"] = str(waste_summary.get("open_requests", 0))
+    vars_dict["waste_violation_count"] = str(waste_summary.get("violation_count", 0))
+    vars_dict["waste_overdue_count"] = str(waste_summary.get("overdue_pickups", 0))
+    vars_dict["waste_next_pickup_date"] = str(waste_summary.get("next_pickup_date") or "N/A")
+    vars_dict["waste_total_fines"] = f"{float(waste_summary.get('total_fines', 0.0)):.2f}"
+    return vars_dict
+
+
 def _extract_transfer_vars(transfer_summary: dict[str, Any] | None) -> dict[str, str]:
     """Extract resident unit transfer and waitlist macro variables."""
     vars_dict: dict[str, str] = {
@@ -2686,5 +2732,10 @@ def extract_tenant_macro_variables(  # noqa: PLR0912, PLR0915
     if resolved_unit_id:
         t_keys_summary = keys.get_unit_keys_summary(resolved_unit_id)
     variables.update(_extract_key_vars(t_keys_summary))
+
+    t_waste_summary: dict[str, Any] | None = None
+    if resolved_unit_id:
+        t_waste_summary = waste_compliance.get_unit_waste_summary(resolved_unit_id)
+    variables.update(_extract_waste_vars(t_waste_summary))
 
     return variables

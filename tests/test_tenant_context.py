@@ -32,6 +32,7 @@ from api import (
     unit_transfers,
     utilities,
     vendors,
+    waste_compliance,
 )
 from api.macros import render_template
 from api.tenant_context import (
@@ -1418,6 +1419,49 @@ def test_keys_rag_context_and_macros():
     template = (
         "Hi {customer_name}, keys={key_total_count}, out={key_checked_out_count}, "
         "overdue={key_overdue_count}, lost={key_lost_count}, rekey={key_rekey_pending_count}."
+    )
+    rendered, unresolved = render_template(template, session_id=sid)
+    assert unresolved == []
+    assert "Sarah Connor" in rendered
+
+
+def test_waste_rag_context_and_macros():
+    """Waste & recycling summary appears in RAG context and macro variables resolve cleanly."""
+    sid = "sess_waste_rag_1"
+    db_utils.insert_application_logs(
+        session_id=sid,
+        user_query="When is my bulk pickup scheduled?",
+        gpt_response="Let me check your waste & recycling schedule.",
+        model="gpt-4o-mini",
+    )
+    db_utils.link_session_tenant(sid, tenant_id="tenant_1")
+    tenant = db_utils.get_tenant("tenant_1")
+    assert tenant is not None
+    db_utils.create_webhooks()
+    waste_compliance.init_waste_tables()
+    waste_compliance.create_waste_request(
+        unit_id=str(tenant["unit_id"]),
+        category="bulk_pickup",
+        severity="low",
+        description="Old table.",
+        scheduled_date="2028-05-01",
+    )
+
+    context = build_tenant_rag_context(session_id=sid)
+    assert "[UNIT WASTE & RECYCLING COMPLIANCE]" in context
+    assert "Open Requests:" in context
+
+    variables = extract_tenant_macro_variables(session_id=sid)
+    assert "waste_open_count" in variables
+    assert "waste_violation_count" in variables
+    assert "waste_overdue_count" in variables
+    assert "waste_next_pickup_date" in variables
+    assert "waste_total_fines" in variables
+
+    template = (
+        "Hi {customer_name}, waste open={waste_open_count}, "
+        "violations={waste_violation_count}, overdue={waste_overdue_count}, "
+        "next={waste_next_pickup_date}, fines=${waste_total_fines}."
     )
     rendered, unresolved = render_template(template, session_id=sid)
     assert unresolved == []
