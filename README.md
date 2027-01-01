@@ -349,3 +349,12 @@ model-backed paths. `make test-e2e` runs the same command.
 - **FastAPI Endpoints**: Full CRUD + treatment/resolve/cancel workflows under `/pest-control/*`, `/units/{unit_id}/pest-control/summary`, and 1-click session submission at `/sessions/{session_id}/pest-control/submit`.
 - **RAG Grounding & Macros**: `[UNIT PEST CONTROL & TREATMENTS]` context block plus 5 macro variables (`{pest_open_count}`, `{pest_critical_count}`, `{pest_follow_up_count}`, `{pest_next_treatment_date}`, `{pest_last_resolved_date}`).
 - **Streamlit UI**: 3-tab `🐛 Pest Control` sidebar board (`Active Reports`, `New Report`, `Compliance KPIs`) and 1-click `🐛 Quick Pest Report` session widget.
+
+
+## What's New in v0.63.0 — Key & Lockbox Inventory, Master-Key Audit & Rekeying Engine
+
+- **Core Engine (`api/keys.py`)**: Track physical unit, mailbox, storage, master, gate, and lockbox keys (`key_inventory`) plus chain-of-custody checkout audit logs (`key_checkouts`) with overdue return detection, lost-key reporting, automatic rekey flagging, and rekey cost tracking.
+- **Webhooks & Schemas**: 6 `key.*` webhook events (`key.created`, `key.updated`, `key.checked_out`, `key.returned`, `key.lost`, `key.rekeyed`) and 13 Pydantic request/response models.
+- **FastAPI Endpoints**: Full CRUD + checkout/return/report-lost/rekey workflows under `/keys/*`, `/units/{unit_id}/keys/summary`, and 1-click session reporting at `/sessions/{session_id}/keys/report-lost`.
+- **RAG Grounding & Macros**: `[UNIT KEYS & LOCKBOXES]` context block plus 5 macro variables (`{key_total_count}`, `{key_checked_out_count}`, `{key_overdue_count}`, `{key_lost_count}`, `{key_rekey_pending_count}`).
+- **Streamlit UI**: 3-tab `🔑 Keys & Lockboxes` sidebar board (`Key Inventory`, `Add Key`, `Audit KPIs`) and 1-click `🔑 Quick Lost Key Report` session widget.
