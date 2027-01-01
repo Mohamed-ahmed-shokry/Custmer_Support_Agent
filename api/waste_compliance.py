@@ -406,3 +406,73 @@ def list_waste_requests(
                 continue
             results.append(item)
     return results
+
+
+_UPDATABLE_FIELDS = {
+    "category",
+    "severity",
+    "status",
+    "description",
+    "scheduled_date",
+    "hauler_name",
+    "resolution_notes",
+}
+
+
+def _normalize_waste_update(key: str, raw_value: Any) -> Any:
+    if key == "category":
+        return _validate_enum(str(raw_value), WasteCategory, "category")
+    if key == "severity":
+        return _validate_enum(str(raw_value), WasteSeverity, "severity")
+    if key == "status":
+        return _validate_enum(str(raw_value), WasteStatus, "status")
+    if isinstance(raw_value, str):
+        return raw_value.strip()
+    return raw_value
+
+
+def update_waste_request(request_id: str, **updates: Any) -> dict[str, Any] | None:
+    """Update mutable fields on a waste request and emit waste.updated/scheduled webhook."""
+    existing = get_waste_request(request_id)
+    if not existing:
+        return None
+    set_clauses: list[str] = []
+    params: list[Any] = []
+    for key, raw_value in updates.items():
+        if key not in _UPDATABLE_FIELDS or raw_value is None:
+            continue
+        set_clauses.append(f"{key} = ?")
+        params.append(_normalize_waste_update(key, raw_value))
+    if not set_clauses:
+        return existing
+    event = (
+        "waste.scheduled"
+        if updates.get("status") == WasteStatus.SCHEDULED.value
+        else "waste.updated"
+    )
+    set_clauses.append("updated_at = ?")
+    params.append(_now_iso())
+    params.append(request_id)
+    with _get_conn() as conn:
+        conn.execute(f"UPDATE waste_requests SET {', '.join(set_clauses)} WHERE id = ?", params)
+        conn.commit()
+    updated = get_waste_request(request_id)
+    if updated:
+        webhooks.dispatch_event(
+            event,
+            {
+                "request_id": request_id,
+                "unit_id": updated["unit_id"],
+                "status": updated["status"],
+            },
+        )
+    return updated
+
+
+def delete_waste_request(request_id: str) -> bool:
+    """Delete a waste request (cascades logs)."""
+    init_waste_tables()
+    with _get_conn() as conn:
+        cur = conn.execute("DELETE FROM waste_requests WHERE id = ?", (request_id,))
+        conn.commit()
+    return cur.rowcount > 0
