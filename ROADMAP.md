@@ -2855,3 +2855,51 @@ Via the API and Streamlit UI, property managers and maintenance teams can:
 - [x] Task 7: Add Streamlit UI operations board and session widget with UI tests.
 - [x] Task 8: Bump version to `0.62.0` and update documentation.
 - [x] Task 9: Self-review, local CI-parity verification, push, remote CI green check, and Draft PR.
+
+---
+
+## v0.63.0 — Key & Lockbox Inventory, Master-Key Audit & Rekeying Engine (IN PROGRESS)
+
+Deliver an end-to-end Key & Lockbox Inventory, Master-Key Audit & Rekeying Engine (`api/keys.py`) integrated with FastAPI, conversational RAG grounding, template macros, real-time webhooks, and the Streamlit operations hub.
+
+### Scope & Outcome
+Via the API and Streamlit UI, property managers, leasing agents, and maintenance teams can:
+1. Register and track physical keys and lockboxes (`key_inventory`) across units and common areas (`unit`, `mailbox`, `storage`, `master`, `gate`, `lockbox`, `other`) with key tag, bitting/serial reference, status (`available`, `checked_out`, `lost`, `rekey_pending`, `retired`), holder info, lockbox location, and rekey cost.
+2. Check out keys with chain-of-custody audit logs (`key_checkouts`) including borrower name, role, purpose, due date, automatic overdue detection, and return processing.
+3. Mark keys as lost (automatically flagging rekey need) and complete rekeying workflows with cost tracking and webhook notifications.
+4. Query unit-level key summaries and portfolio-wide KPIs (total keys, active master keys, checked-out count, overdue returns, lost keys, rekey pending, total rekey cost).
+5. Ground active resident support sessions with `[UNIT KEYS & LOCKBOXES]` RAG context and auto-resolve 5 macro variables (`{key_total_count}`, `{key_checked_out_count}`, `{key_overdue_count}`, `{key_lost_count}`, `{key_rekey_pending_count}`).
+6. Operate physical keys, checkouts, returns, and lost/rekey alerts from a 3-tab Streamlit sidebar board (`🔑 Keys & Lockboxes`) and 1-click session quick-report widget.
+
+### Acceptance Criteria
+- [ ] **AC1**: Core engine & SQLite schema (`api/keys.py`) with `key_inventory` and `key_checkouts`, deterministic seeds, CRUD, checkout/return lifecycle, overdue detection, lost/rekey workflow, unit summaries, and KPIs.
+- [ ] **AC2**: 12 Pydantic request/response schemas (`api/pydantic_models.py`) and 6 `key.*` webhook events (`api/db_utils.py`).
+- [ ] **AC3**: FastAPI endpoints for `/keys/*`, `/units/{unit_id}/keys/summary`, and `/sessions/{session_id}/keys/report-lost`.
+- [ ] **AC4**: RAG prompt grounding block `[UNIT KEYS & LOCKBOXES]` and 5 macro variables (`api/tenant_context.py`).
+- [ ] **AC5**: Streamlit API client helpers (`app/api_utils.py`).
+- [ ] **AC6**: 3-tab Streamlit sidebar board (`🔑 Keys & Lockboxes`) and 1-click session quick-report widget (`app/sidebar.py`).
+- [ ] **AC7**: Unit, route, RAG, client, and UI tests with >= 80% total coverage.
+- [ ] **AC8**: Version bumped to `0.63.0` and docs updated (`docs/API.md`, `README.md`, `ROADMAP.md`, `docs/PROGRESS.md`).
+- [ ] **AC9**: All local CI-parity checks and remote GitHub Actions CI workflow runs pass 100%.
+
+### Validation & CI Plan
+- `python -m ruff check api/ app/ tests/ scripts/`
+- `python -m mypy api/ app/ scripts/`
+- `python -m pytest` (enforces >= 80% coverage)
+- Secret scan regex matching `.github/workflows/ci.yml`
+- Remote GitHub Actions CI (`test` and `e2e` jobs)
+
+### Exclusions
+- Smart-lock electronic credentials / guest PINs (already handled by `api/access_control.py`).
+- Lockbox PIN encryption / hardware vendor sync (local-first design, zero new dependencies).
+
+### Micro-Task Breakdown
+- [ ] Task 1: Define v0.63.0 phase scope in `ROADMAP.md` and `docs/PROGRESS.md`.
+- [ ] Task 2: Implement `api/keys.py` with unit tests.
+- [ ] Task 3: Register `key.*` webhook events and add Pydantic schemas.
+- [ ] Task 4: Add FastAPI endpoints and session lost-key route with integration tests.
+- [ ] Task 5: Add RAG prompt grounding and macro variables with tests.
+- [ ] Task 6: Add Streamlit client API helpers with tests.
+- [ ] Task 7: Add Streamlit UI operations board and session widget with UI tests.
+- [ ] Task 8: Bump version to `0.63.0` and update documentation.
+- [ ] Task 9: Self-review, local CI-parity verification, push, remote CI green check, and Draft PR.
