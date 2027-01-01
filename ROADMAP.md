@@ -2872,14 +2872,14 @@ Via the API and Streamlit UI, property managers, leasing agents, and maintenance
 6. Operate physical keys, checkouts, returns, and lost/rekey alerts from a 3-tab Streamlit sidebar board (`🔑 Keys & Lockboxes`) and 1-click session quick-report widget.
 
 ### Acceptance Criteria
-- [ ] **AC1**: Core engine & SQLite schema (`api/keys.py`) with `key_inventory` and `key_checkouts`, deterministic seeds, CRUD, checkout/return lifecycle, overdue detection, lost/rekey workflow, unit summaries, and KPIs.
-- [ ] **AC2**: 12 Pydantic request/response schemas (`api/pydantic_models.py`) and 6 `key.*` webhook events (`api/db_utils.py`).
-- [ ] **AC3**: FastAPI endpoints for `/keys/*`, `/units/{unit_id}/keys/summary`, and `/sessions/{session_id}/keys/report-lost`.
-- [ ] **AC4**: RAG prompt grounding block `[UNIT KEYS & LOCKBOXES]` and 5 macro variables (`api/tenant_context.py`).
-- [ ] **AC5**: Streamlit API client helpers (`app/api_utils.py`).
-- [ ] **AC6**: 3-tab Streamlit sidebar board (`🔑 Keys & Lockboxes`) and 1-click session quick-report widget (`app/sidebar.py`).
-- [ ] **AC7**: Unit, route, RAG, client, and UI tests with >= 80% total coverage.
-- [ ] **AC8**: Version bumped to `0.63.0` and docs updated (`docs/API.md`, `README.md`, `ROADMAP.md`, `docs/PROGRESS.md`).
+- [x] **AC1**: Core engine & SQLite schema (`api/keys.py`) with `key_inventory` and `key_checkouts`, deterministic seeds, CRUD, checkout/return lifecycle, overdue detection, lost/rekey workflow, unit summaries, and KPIs.
+- [x] **AC2**: 13 Pydantic request/response schemas (`api/pydantic_models.py`) and 6 `key.*` webhook events (`api/db_utils.py`).
+- [x] **AC3**: FastAPI endpoints for `/keys/*`, `/units/{unit_id}/keys/summary`, and `/sessions/{session_id}/keys/report-lost`.
+- [x] **AC4**: RAG prompt grounding block `[UNIT KEYS & LOCKBOXES]` and 5 macro variables (`api/tenant_context.py`).
+- [x] **AC5**: Streamlit API client helpers (`app/api_utils.py`).
+- [x] **AC6**: 3-tab Streamlit sidebar board (`🔑 Keys & Lockboxes`) and 1-click session quick-report widget (`app/sidebar.py`).
+- [x] **AC7**: Unit, route, RAG, client, and UI tests with >= 80% total coverage.
+- [x] **AC8**: Version bumped to `0.63.0` and docs updated (`docs/API.md`, `README.md`, `ROADMAP.md`, `docs/PROGRESS.md`).
 - [ ] **AC9**: All local CI-parity checks and remote GitHub Actions CI workflow runs pass 100%.
 
 ### Validation & CI Plan
@@ -2894,12 +2894,12 @@ Via the API and Streamlit UI, property managers, leasing agents, and maintenance
 - Lockbox PIN encryption / hardware vendor sync (local-first design, zero new dependencies).
 
 ### Micro-Task Breakdown
-- [ ] Task 1: Define v0.63.0 phase scope in `ROADMAP.md` and `docs/PROGRESS.md`.
-- [ ] Task 2: Implement `api/keys.py` with unit tests.
-- [ ] Task 3: Register `key.*` webhook events and add Pydantic schemas.
-- [ ] Task 4: Add FastAPI endpoints and session lost-key route with integration tests.
-- [ ] Task 5: Add RAG prompt grounding and macro variables with tests.
-- [ ] Task 6: Add Streamlit client API helpers with tests.
-- [ ] Task 7: Add Streamlit UI operations board and session widget with UI tests.
-- [ ] Task 8: Bump version to `0.63.0` and update documentation.
+- [x] Task 1: Define v0.63.0 phase scope in `ROADMAP.md` and `docs/PROGRESS.md`.
+- [x] Task 2: Implement `api/keys.py` with unit tests.
+- [x] Task 3: Register `key.*` webhook events and add Pydantic schemas.
+- [x] Task 4: Add FastAPI endpoints and session lost-key route with integration tests.
+- [x] Task 5: Add RAG prompt grounding and macro variables with tests.
+- [x] Task 6: Add Streamlit client API helpers with tests.
+- [x] Task 7: Add Streamlit UI operations board and session widget with UI tests.
+- [x] Task 8: Bump version to `0.63.0` and update documentation.
 - [ ] Task 9: Self-review, local CI-parity verification, push, remote CI green check, and Draft PR.
