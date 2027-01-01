@@ -6293,3 +6293,69 @@ class SessionWasteSubmitRequest(BaseModel):
     severity: str = "medium"
     description: str = ""
     reported_by: str = "Resident"
+
+
+class WasteLogItem(BaseModel):
+    id: str
+    request_id: str
+    action_date: str
+    action_type: str = "pickup"
+    vendor_name: str = ""
+    volume_desc: str = ""
+    fee: float = 0.0
+    notes: str = ""
+    created_at: str
+
+
+class WasteRequestItem(BaseModel):
+    id: str
+    unit_id: str
+    category: str = "other"
+    severity: str = "medium"
+    status: str = "open"
+    description: str = ""
+    reported_by: str = ""
+    scheduled_date: str | None = None
+    is_pickup_overdue: bool = False
+    is_violation: bool = False
+    hauler_name: str = ""
+    total_disposal_fee: float = 0.0
+    fine_amount: float = 0.0
+    resolution_notes: str = ""
+    completed_at: str | None = None
+    session_id: str | None = None
+    logs: list[WasteLogItem] = Field(default_factory=list)
+    created_at: str
+    updated_at: str
+
+
+class WasteRequestListResponse(BaseModel):
+    requests: list[WasteRequestItem] = Field(default_factory=list)
+    total: int = 0
+
+
+class UnitWasteSummaryResponse(BaseModel):
+    unit_id: str
+    total_requests: int = 0
+    open_requests: int = 0
+    violation_count: int = 0
+    overdue_pickups: int = 0
+    next_pickup_date: str | None = None
+    total_disposal_fee: float = 0.0
+    total_fines: float = 0.0
+
+
+class WasteMetricsResponse(BaseModel):
+    total_requests: int = 0
+    open_requests: int = 0
+    completed_requests: int = 0
+    active_violations: int = 0
+    overdue_pickups: int = 0
+    bulk_pickups_scheduled: int = 0
+    total_disposal_fees: float = 0.0
+    total_fines: float = 0.0
+
+
+class WasteDeleteResponse(BaseModel):
+    deleted: bool
+    id: str
