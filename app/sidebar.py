@@ -28,6 +28,7 @@ from app.api_utils import (
     complete_rekey_api,
     complete_transfer_request_api,
     complete_vendor_dispatch,
+    complete_waste_request_api,
     convert_inspection_item_to_work_order,
     create_access_credential_api,
     create_accommodation_request_api,
@@ -67,6 +68,7 @@ from app.api_utils import (
     create_utility_invoice_api,
     create_vendor,
     create_violation_notice_api,
+    create_waste_request_api,
     create_webhook,
     create_work_order,
     create_work_order_from_session,
@@ -166,6 +168,7 @@ from app.api_utils import (
     get_unit_work_orders,
     get_utility_metrics_api,
     get_vendor_metrics,
+    get_waste_metrics_api,
     get_work_order_metrics,
     issue_deposit_refund_api,
     issue_deposit_statement_api,
@@ -241,6 +244,7 @@ from app.api_utils import (
     list_violation_appeals_api,
     list_violation_notices_api,
     list_visitor_passes_api,
+    list_waste_requests_api,
     list_webhook_deliveries,
     list_webhooks,
     list_work_order_dispatches,
@@ -316,6 +320,7 @@ from app.api_utils import (
     session_submit_transfer_api,
     session_submit_turnover_api,
     session_submit_violation_appeal_api,
+    session_submit_waste_api,
     sign_lease_renewal,
     submit_rental_application_api,
     suggest_macros,
@@ -1280,6 +1285,7 @@ def _render_linked_tenant_details(selected, tenant, unit):  # noqa: PLR0915
     _render_session_asset_widget(selected, tenant)
     _render_session_pest_widget(selected, tenant)
     _render_session_key_widget(selected, tenant)
+    _render_session_waste_widget(selected, tenant)
     _render_session_work_order_dispatch(selected)
 
     if st.sidebar.button("Unlink Resident", key=f"btn_unlink_tenant_{selected}"):
@@ -7082,6 +7088,7 @@ def _render_compliance_and_facility_boards() -> None:
     _render_assets_board()
     _render_pest_board()
     _render_keys_board()
+    _render_waste_board()
 
 
 def _render_session_pm_widget(
@@ -9059,3 +9066,124 @@ def _render_keys_board() -> None:
             _render_keys_new_tab()
         with tab3:
             _render_keys_kpis_tab()
+
+
+def _render_session_waste_widget(session_id: str, tenant: dict[str, Any]) -> None:
+    """Render 1-click waste/recycling quick-request widget for an active session."""
+    unit_id = str(tenant.get("unit_id") or "")
+    if not unit_id:
+        return
+    with st.expander("♻️ Quick Waste / Bulk Pickup"):
+        category = st.selectbox(
+            "Category",
+            [
+                "bulk_pickup",
+                "missed_pickup",
+                "valet_violation",
+                "contamination",
+                "illegal_dumping",
+                "bin_replacement",
+                "recycling_inquiry",
+                "other",
+            ],
+            key=f"sel_waste_cat_{session_id}",
+        )
+        severity = st.selectbox(
+            "Severity",
+            ["low", "medium", "high", "critical"],
+            index=1,
+            key=f"sel_waste_sev_{session_id}",
+        )
+        desc = st.text_input("Description", value="", key=f"txt_waste_desc_{session_id}")
+        if st.button("Submit Waste Request", key=f"btn_waste_sess_{session_id}"):
+            created = session_submit_waste_api(
+                session_id,
+                {
+                    "unit_id": unit_id,
+                    "category": category,
+                    "severity": severity,
+                    "description": desc.strip(),
+                    "reported_by": str(tenant.get("name") or "Resident"),
+                },
+            )
+            if created:
+                st.success(f"Logged waste request {created.get('id', '')}.")
+
+
+def _render_waste_requests_tab() -> None:
+    """Render active waste/recycling requests and completion actions."""
+    data = list_waste_requests_api()
+    items = (data or {}).get("requests", [])
+    if not items:
+        st.caption("No waste or recycling requests found.")
+        return
+    for r in items:
+        wid = str(r.get("id", ""))
+        badge = " ⚠️ OVERDUE" if r.get("is_pickup_overdue") else ""
+        st.markdown(
+            f"**{r.get('unit_id', '')}** — {r.get('category', '')} "
+            f"(`{r.get('status', '')}`){badge}"
+        )
+        if r.get("status") not in {"completed", "cancelled"} and st.button(
+            "Complete", key=f"btn_waste_done_{wid}"
+        ):
+            complete_waste_request_api(wid, {"resolution_notes": "Completed via sidebar."})
+
+
+def _render_waste_new_tab() -> None:
+    """Render form to create a new waste/recycling request or violation."""
+    unit_id = st.text_input("Unit ID", value="", key="txt_waste_new_unit")
+    category = st.selectbox(
+        "Category",
+        [
+            "bulk_pickup",
+            "missed_pickup",
+            "valet_violation",
+            "contamination",
+            "illegal_dumping",
+            "bin_replacement",
+            "recycling_inquiry",
+            "other",
+        ],
+        key="sel_waste_new_cat",
+    )
+    severity = st.selectbox(
+        "Severity", ["low", "medium", "high", "critical"], index=1, key="sel_waste_new_sev"
+    )
+    desc = st.text_input("Description", value="", key="txt_waste_new_desc")
+    if st.button("Create Request", key="btn_waste_new_add") and unit_id.strip():
+        created = create_waste_request_api(
+            {
+                "unit_id": unit_id.strip(),
+                "category": category,
+                "severity": severity,
+                "description": desc.strip(),
+            }
+        )
+        if created:
+            st.success(f"Created waste request {created.get('id', '')}.")
+
+
+def _render_waste_kpis_tab() -> None:
+    """Render portfolio-wide waste & recycling compliance KPIs."""
+    metrics = get_waste_metrics_api()
+    if not metrics:
+        st.caption("Metrics unavailable.")
+        return
+    st.metric("Open Requests", metrics.get("open_requests", 0))
+    st.metric("Active Violations", metrics.get("active_violations", 0))
+    st.metric("Overdue Pickups", metrics.get("overdue_pickups", 0))
+    st.metric("Total Disposal Fees ($)", f"{float(metrics.get('total_disposal_fees', 0.0)):.2f}")
+    st.metric("Total Fines ($)", f"{float(metrics.get('total_fines', 0.0)):.2f}")
+
+
+def _render_waste_board() -> None:
+    """Render sidebar expander for Trash, Recycling & Bulk Pickup Compliance."""
+    with st.expander("♻️ Waste & Recycling"):
+        tab1, tab2, tab3 = st.tabs(["Active Requests", "New Request", "Compliance KPIs"])
+        with tab1:
+            _render_waste_requests_tab()
+        with tab2:
+            _render_waste_new_tab()
+        with tab3:
+            _render_waste_kpis_tab()
