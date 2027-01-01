@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import datetime
 import secrets
+import sqlite3
 from datetime import UTC
 from enum import StrEnum
+from typing import cast
+
+from api import db_utils
 
 
 class WasteCategory(StrEnum):
@@ -73,3 +77,65 @@ def compute_is_pickup_overdue(status: str, scheduled_date: str | None) -> bool:
     except ValueError:
         return False
     return scheduled < _today()
+
+
+def _get_conn() -> sqlite3.Connection:
+    conn = cast(sqlite3.Connection, db_utils.get_db_connection())
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+def init_waste_tables() -> None:
+    """Create waste_requests and waste_logs tables and indexes."""
+    with _get_conn() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS waste_requests (
+                id TEXT PRIMARY KEY,
+                unit_id TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT 'other',
+                severity TEXT NOT NULL DEFAULT 'medium',
+                status TEXT NOT NULL DEFAULT 'open',
+                description TEXT NOT NULL DEFAULT '',
+                reported_by TEXT NOT NULL DEFAULT '',
+                scheduled_date TEXT,
+                hauler_name TEXT NOT NULL DEFAULT '',
+                total_disposal_fee REAL NOT NULL DEFAULT 0.0,
+                fine_amount REAL NOT NULL DEFAULT 0.0,
+                resolution_notes TEXT NOT NULL DEFAULT '',
+                completed_at TEXT,
+                session_id TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS waste_logs (
+                id TEXT PRIMARY KEY,
+                request_id TEXT NOT NULL,
+                action_date TEXT NOT NULL,
+                action_type TEXT NOT NULL DEFAULT 'pickup',
+                vendor_name TEXT NOT NULL DEFAULT '',
+                volume_desc TEXT NOT NULL DEFAULT '',
+                fee REAL NOT NULL DEFAULT 0.0,
+                notes TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (request_id) REFERENCES waste_requests (id) ON DELETE CASCADE
+            )
+            """
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_waste_requests_unit ON waste_requests(unit_id)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_waste_requests_category ON waste_requests(category)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_waste_requests_status ON waste_requests(status)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_waste_logs_request ON waste_logs(request_id)"
+        )
+        conn.commit()
