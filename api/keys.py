@@ -7,7 +7,7 @@ import secrets
 import sqlite3
 from datetime import UTC
 from enum import StrEnum
-from typing import cast
+from typing import Any, cast
 
 from api import db_utils
 
@@ -196,3 +196,52 @@ def _seed_default_keys(conn: sqlite3.Connection) -> None:
             now,
         ),
     )
+
+
+def _validate_enum(value: str, enum_cls: type[StrEnum], label: str) -> str:
+    cleaned = value.strip().lower()
+    valid = {m.value for m in enum_cls}
+    if cleaned not in valid:
+        raise ValueError(f"Invalid {label} '{value}'. Must be one of: {sorted(valid)}")
+    return cleaned
+
+
+def _row_to_checkout(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "key_id": row["key_id"],
+        "borrower_name": row["borrower_name"],
+        "borrower_role": row["borrower_role"],
+        "purpose": row["purpose"],
+        "checked_out_at": row["checked_out_at"],
+        "due_date": row["due_date"],
+        "returned_at": row["returned_at"],
+        "is_overdue": compute_is_checkout_overdue(row["due_date"], row["returned_at"]),
+        "notes": row["notes"],
+        "created_at": row["created_at"],
+    }
+
+
+def _row_to_key(
+    row: sqlite3.Row, checkouts: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    co_list = checkouts if checkouts is not None else []
+    has_overdue = any(c["is_overdue"] for c in co_list)
+    return {
+        "id": row["id"],
+        "unit_id": row["unit_id"],
+        "key_tag": row["key_tag"],
+        "key_type": row["key_type"],
+        "status": row["status"],
+        "serial_ref": row["serial_ref"],
+        "lockbox_location": row["lockbox_location"],
+        "current_holder": row["current_holder"],
+        "rekey_required": bool(row["rekey_required"]),
+        "rekey_cost": float(row["rekey_cost"]),
+        "has_overdue_checkout": has_overdue,
+        "notes": row["notes"],
+        "session_id": row["session_id"],
+        "checkouts": co_list,
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
