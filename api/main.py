@@ -27,6 +27,7 @@ from api import (
     incidents,
     inspections,
     insurance,
+    keys,
     knowledge_base,
     lease_renewals,
     leasing_crm,
@@ -294,6 +295,12 @@ from api.pydantic_models import (
     IntercomDirectoryListResponse,
     IntercomDirectoryResponse,
     IntercomDirectoryUpdateRequest,
+    KeyCreateRequest,
+    KeyDeleteResponse,
+    KeyItem,
+    KeyListResponse,
+    KeyMetricsResponse,
+    KeyUpdateRequest,
     KnowledgeArticleCreateRequest,
     KnowledgeArticleItem,
     KnowledgeArticleListResponse,
@@ -565,6 +572,7 @@ from api.pydantic_models import (
     UnitCreateRequest,
     UnitInsuranceSummaryResponse,
     UnitItem,
+    UnitKeysSummaryResponse,
     UnitLeasingSummaryResponse,
     UnitListResponse,
     UnitOccupancyResponse,
@@ -11015,3 +11023,86 @@ def session_submit_pest_report_route(session_id: str, request: SessionPestSubmit
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return PestReportItem(**created)
+
+
+# --- Key & Lockbox Inventory (v0.63.0) ---
+
+
+@app.get("/keys/metrics", response_model=KeyMetricsResponse)
+def get_key_metrics_route():
+    """Retrieve portfolio-wide physical key and rekey compliance KPIs."""
+    return KeyMetricsResponse(**keys.get_key_metrics())
+
+
+@app.post("/keys", response_model=KeyItem, status_code=201)
+def create_key_route(request: KeyCreateRequest):
+    """Register a new physical key or lockbox."""
+    try:
+        created = keys.create_key(
+            unit_id=request.unit_id,
+            key_tag=request.key_tag,
+            key_type=request.key_type,
+            serial_ref=request.serial_ref,
+            lockbox_location=request.lockbox_location,
+            notes=request.notes,
+            session_id=request.session_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return KeyItem(**created)
+
+
+@app.get("/keys", response_model=KeyListResponse)
+def list_keys_route(
+    unit_id: str | None = None,
+    key_type: str | None = None,
+    status: str | None = None,
+    overdue_only: bool = False,
+):
+    """List physical keys and lockboxes with optional filters."""
+    try:
+        items = keys.list_keys(
+            unit_id=unit_id,
+            key_type=key_type,
+            status=status,
+            overdue_only=overdue_only,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return KeyListResponse(keys=[KeyItem(**i) for i in items], total=len(items))
+
+
+@app.get("/keys/{key_id}", response_model=KeyItem)
+def get_key_route(key_id: str):
+    """Retrieve a single key record with checkout history."""
+    item = keys.get_key(key_id)
+    if not item:
+        raise HTTPException(status_code=404, detail=f"Key not found: {key_id}")
+    return KeyItem(**item)
+
+
+@app.patch("/keys/{key_id}", response_model=KeyItem)
+def update_key_route(key_id: str, request: KeyUpdateRequest):
+    """Update mutable fields on a key inventory record."""
+    try:
+        updated = keys.update_key(key_id, **request.model_dump(exclude_none=True))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Key not found: {key_id}")
+    return KeyItem(**updated)
+
+
+@app.delete("/keys/{key_id}", response_model=KeyDeleteResponse)
+def delete_key_route(key_id: str):
+    """Delete a key inventory record."""
+    deleted = keys.delete_key(key_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Key not found: {key_id}")
+    return KeyDeleteResponse(deleted=True, id=key_id)
+
+
+@app.get("/units/{unit_id}/keys/summary", response_model=UnitKeysSummaryResponse)
+def get_unit_keys_summary_route(unit_id: str):
+    """Retrieve physical key and lockbox summary for a single unit."""
+    return UnitKeysSummaryResponse(**keys.get_unit_keys_summary(unit_id))
