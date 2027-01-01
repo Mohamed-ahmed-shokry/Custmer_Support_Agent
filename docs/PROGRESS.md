@@ -5,21 +5,21 @@ Deliver an end-to-end Trash, Recycling & Bulk Pickup Compliance Engine (`api/was
 
 ## Acceptance Criteria Status
 
-- [ ] **AC1: Core Engine & SQLite Schema (`api/waste_compliance.py`)**
+- [x] **AC1: Core Engine & SQLite Schema (`api/waste_compliance.py`)**
   - Tables `waste_requests` and `waste_logs` with indexes, enums, deterministic seeds, CRUD, itemized log/fee rollups, overdue pickup detection, fine/complete/cancel workflows, unit summaries, and KPIs.
-- [ ] **AC2: Pydantic Validation Schemas & Webhook Events (`api/pydantic_models.py`, `api/db_utils.py`)**
+- [x] **AC2: Pydantic Validation Schemas & Webhook Events (`api/pydantic_models.py`, `api/db_utils.py`)**
   - 13 request/response models (7 request, 6 response) and 6 `waste.*` webhook events registered.
-- [ ] **AC3: FastAPI Endpoints & 1-Click Session Submission (`api/main.py`)**
+- [x] **AC3: FastAPI Endpoints & 1-Click Session Submission (`api/main.py`)**
   - Endpoints for `/waste/*`, `/units/{unit_id}/waste/summary`, and `/sessions/{session_id}/waste/submit`.
-- [ ] **AC4: Conversational RAG Grounding & Prompt Macros (`api/tenant_context.py`)**
+- [x] **AC4: Conversational RAG Grounding & Prompt Macros (`api/tenant_context.py`)**
   - Context block `[UNIT WASTE & RECYCLING COMPLIANCE]` and 5 macro variables (`{waste_open_count}`, `{waste_violation_count}`, `{waste_overdue_count}`, `{waste_next_pickup_date}`, `{waste_total_fines}`).
-- [ ] **AC5: Streamlit API Client Helpers (`app/api_utils.py`)**
+- [x] **AC5: Streamlit API Client Helpers (`app/api_utils.py`)**
   - Typed client API wrappers for all waste & recycling endpoints.
-- [ ] **AC6: Streamlit UI Operations Board & Session Widget (`app/sidebar.py`)**
+- [x] **AC6: Streamlit UI Operations Board & Session Widget (`app/sidebar.py`)**
   - 3-tab `♻️ Waste & Recycling` sidebar expander and 1-click session quick-request widget.
-- [ ] **AC7: Automated Unit & Integration Tests (`tests/`)**
+- [x] **AC7: Automated Unit & Integration Tests (`tests/`)**
   - Full test coverage across engine, routes, RAG context, API client, and UI with >= 80% total coverage.
-- [ ] **AC8: Version Bump & Documentation Updates**
+- [x] **AC8: Version Bump & Documentation Updates**
   - Version bumped to `0.64.0` in `pyproject.toml` and `api/settings.py`; docs updated in `docs/API.md`, `README.md`, `ROADMAP.md`, and `docs/PROGRESS.md`.
 - [ ] **AC9: 100% Green CI Parity & Remote Actions Pass**
   - Ruff, mypy, secret scan, pytest coverage, and remote GitHub Actions CI green on `HEAD`.
@@ -27,13 +27,13 @@ Deliver an end-to-end Trash, Recycling & Bulk Pickup Compliance Engine (`api/was
 ## Micro-Task Execution Checklist
 
 - [x] Task 1: Define v0.64.0 phase scope in `ROADMAP.md` and `docs/PROGRESS.md`.
-- [ ] Task 2: Implement `api/waste_compliance.py` with unit tests.
-- [ ] Task 3: Register `waste.*` webhook events in `api/db_utils.py` and add Pydantic schemas in `api/pydantic_models.py`.
-- [ ] Task 4: Implement FastAPI endpoints and session submission route in `api/main.py` with route integration tests.
-- [ ] Task 5: Implement RAG prompt grounding and macro variables in `api/tenant_context.py` with tests.
-- [ ] Task 6: Implement Streamlit client API helpers in `app/api_utils.py` with tests.
-- [ ] Task 7: Implement Streamlit UI operations board and session widget in `app/sidebar.py` with UI tests.
-- [ ] Task 8: Version bump to `0.64.0` and update documentation.
+- [x] Task 2: Implement `api/waste_compliance.py` with unit tests.
+- [x] Task 3: Register `waste.*` webhook events in `api/db_utils.py` and add Pydantic schemas in `api/pydantic_models.py`.
+- [x] Task 4: Implement FastAPI endpoints and session submission route in `api/main.py` with route integration tests.
+- [x] Task 5: Implement RAG prompt grounding and macro variables in `api/tenant_context.py` with tests.
+- [x] Task 6: Implement Streamlit client API helpers in `app/api_utils.py` with tests.
+- [x] Task 7: Implement Streamlit UI operations board and session widget in `app/sidebar.py` with UI tests.
+- [x] Task 8: Version bump to `0.64.0` and update documentation.
 - [ ] Task 9: Final self-review, local CI-parity verification, remote CI green check, and Draft PR delivery.
 
 ## Decision Log
