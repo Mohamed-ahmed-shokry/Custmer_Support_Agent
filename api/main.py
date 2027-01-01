@@ -48,6 +48,7 @@ from api import (
     unit_transfers,
     utilities,
     vendors,
+    waste_compliance,
     webhooks,
 )
 from api.chroma_utils import (
@@ -588,6 +589,7 @@ from api.pydantic_models import (
     UnitTurnoverSummaryResponse,
     UnitUpdateRequest,
     UnitUtilitiesSummaryResponse,
+    UnitWasteSummaryResponse,
     UpdateSessionRequest,
     UploadDocumentResponse,
     UtilityInvoiceCreateRequest,
@@ -632,6 +634,12 @@ from api.pydantic_models import (
     VisitorPassListResponse,
     VisitorPassResponse,
     VisitorPassUpdateRequest,
+    WasteDeleteResponse,
+    WasteMetricsResponse,
+    WasteRequestCreateRequest,
+    WasteRequestItem,
+    WasteRequestListResponse,
+    WasteRequestUpdateRequest,
     WebhookCreateRequest,
     WebhookDeliveryLogItem,
     WebhookDeliveryLogsResponse,
@@ -11183,3 +11191,93 @@ def session_report_lost_key_route(session_id: str, request: SessionKeyLostReques
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     assert lost is not None
     return KeyItem(**lost)
+
+
+# --- Trash, Recycling & Bulk Pickup Compliance (v0.64.0) ---
+
+
+@app.get("/waste/metrics", response_model=WasteMetricsResponse)
+def get_waste_metrics_route():
+    """Retrieve portfolio-wide waste, recycling, and bulk pickup KPIs."""
+    return WasteMetricsResponse(**waste_compliance.get_waste_metrics())
+
+
+@app.post("/waste", response_model=WasteRequestItem, status_code=201)
+def create_waste_request_route(request: WasteRequestCreateRequest):
+    """Create a waste/recycling request or violation."""
+    try:
+        created = waste_compliance.create_waste_request(
+            unit_id=request.unit_id,
+            category=request.category,
+            severity=request.severity,
+            description=request.description,
+            reported_by=request.reported_by,
+            scheduled_date=request.scheduled_date,
+            hauler_name=request.hauler_name,
+            session_id=request.session_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return WasteRequestItem(**created)
+
+
+@app.get("/waste", response_model=WasteRequestListResponse)
+def list_waste_requests_route(
+    unit_id: str | None = None,
+    category: str | None = None,
+    status: str | None = None,
+    violations_only: bool = False,
+    overdue_only: bool = False,
+):
+    """List waste & recycling requests with optional filters."""
+    try:
+        items = waste_compliance.list_waste_requests(
+            unit_id=unit_id,
+            category=category,
+            status=status,
+            violations_only=violations_only,
+            overdue_only=overdue_only,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return WasteRequestListResponse(
+        requests=[WasteRequestItem(**i) for i in items], total=len(items)
+    )
+
+
+@app.get("/waste/{request_id}", response_model=WasteRequestItem)
+def get_waste_request_route(request_id: str):
+    """Retrieve a single waste request with itemized action/fee logs."""
+    item = waste_compliance.get_waste_request(request_id)
+    if not item:
+        raise HTTPException(status_code=404, detail=f"Waste request not found: {request_id}")
+    return WasteRequestItem(**item)
+
+
+@app.patch("/waste/{request_id}", response_model=WasteRequestItem)
+def update_waste_request_route(request_id: str, request: WasteRequestUpdateRequest):
+    """Update mutable fields on a waste request."""
+    try:
+        updated = waste_compliance.update_waste_request(
+            request_id, **request.model_dump(exclude_none=True)
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not updated:
+        raise HTTPException(status_code=404, detail=f"Waste request not found: {request_id}")
+    return WasteRequestItem(**updated)
+
+
+@app.delete("/waste/{request_id}", response_model=WasteDeleteResponse)
+def delete_waste_request_route(request_id: str):
+    """Delete a waste request."""
+    deleted = waste_compliance.delete_waste_request(request_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Waste request not found: {request_id}")
+    return WasteDeleteResponse(deleted=True, id=request_id)
+
+
+@app.get("/units/{unit_id}/waste/summary", response_model=UnitWasteSummaryResponse)
+def get_unit_waste_summary_route(unit_id: str):
+    """Retrieve waste & recycling compliance summary for a single unit."""
+    return UnitWasteSummaryResponse(**waste_compliance.get_unit_waste_summary(unit_id))
