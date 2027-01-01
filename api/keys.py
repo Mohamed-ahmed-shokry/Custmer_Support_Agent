@@ -528,3 +528,73 @@ def return_key(key_id: str, notes: str = "") -> dict[str, Any] | None:
             {"key_id": key_id, "unit_id": updated["unit_id"], "status": updated["status"]},
         )
     return updated
+
+
+def report_key_lost(key_id: str, notes: str = "") -> dict[str, Any] | None:
+    """Mark a key as lost and flag rekey_required for rekeyable key types."""
+    existing = get_key(key_id)
+    if not existing:
+        return None
+    rekey_needed = existing["key_type"] in REKEYABLE_TYPES
+    next_status = KeyStatus.REKEY_PENDING.value if rekey_needed else KeyStatus.LOST.value
+    merged_notes = notes.strip() or existing["notes"]
+    now = _now_iso()
+    with _get_conn() as conn:
+        conn.execute(
+            """
+            UPDATE key_inventory
+            SET status = ?, current_holder = '', rekey_required = ?,
+                notes = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (next_status, int(rekey_needed), merged_notes, now, key_id),
+        )
+        conn.commit()
+    updated = get_key(key_id)
+    if updated:
+        webhooks.dispatch_event(
+            "key.lost",
+            {
+                "key_id": key_id,
+                "unit_id": updated["unit_id"],
+                "rekey_required": rekey_needed,
+            },
+        )
+    return updated
+
+
+def complete_rekey(
+    key_id: str, rekey_cost: float = 0.0, new_serial_ref: str = "", notes: str = ""
+) -> dict[str, Any] | None:
+    """Complete a pending rekey, record cost, and return the key to available status."""
+    existing = get_key(key_id)
+    if not existing:
+        return None
+    if rekey_cost < 0:
+        raise ValueError("rekey_cost cannot be negative")
+    now = _now_iso()
+    serial = new_serial_ref.strip() or existing["serial_ref"]
+    merged_notes = notes.strip() or existing["notes"]
+    total_cost = round(float(existing["rekey_cost"]) + float(rekey_cost), 2)
+    with _get_conn() as conn:
+        conn.execute(
+            """
+            UPDATE key_inventory
+            SET status = ?, rekey_required = 0, rekey_cost = ?,
+                serial_ref = ?, notes = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (KeyStatus.AVAILABLE.value, total_cost, serial, merged_notes, now, key_id),
+        )
+        conn.commit()
+    updated = get_key(key_id)
+    if updated:
+        webhooks.dispatch_event(
+            "key.rekeyed",
+            {
+                "key_id": key_id,
+                "unit_id": updated["unit_id"],
+                "rekey_cost": total_cost,
+            },
+        )
+    return updated
