@@ -411,6 +411,12 @@ VALID_WEBHOOK_EVENTS = {
     "key.returned",
     "key.lost",
     "key.rekeyed",
+    "waste.created",
+    "waste.updated",
+    "waste.scheduled",
+    "waste.log_added",
+    "waste.fined",
+    "waste.completed",
 }
 
 _CREATE_KNOWLEDGE_GAPS_TABLE = (
