@@ -6174,3 +6174,68 @@ class SessionKeyLostRequest(BaseModel):
     key_tag: str = Field(..., min_length=1)
     key_type: str = "unit"
     notes: str = ""
+
+
+class KeyCheckoutItem(BaseModel):
+    id: str
+    key_id: str
+    borrower_name: str
+    borrower_role: str = "vendor"
+    purpose: str = ""
+    checked_out_at: str
+    due_date: str | None = None
+    returned_at: str | None = None
+    is_overdue: bool = False
+    notes: str = ""
+    created_at: str
+
+
+class KeyItem(BaseModel):
+    id: str
+    unit_id: str
+    key_tag: str
+    key_type: str = "unit"
+    status: str = "available"
+    serial_ref: str = ""
+    lockbox_location: str = ""
+    current_holder: str = ""
+    rekey_required: bool = False
+    rekey_cost: float = 0.0
+    has_overdue_checkout: bool = False
+    notes: str = ""
+    session_id: str | None = None
+    checkouts: list[KeyCheckoutItem] = Field(default_factory=list)
+    created_at: str
+    updated_at: str
+
+
+class KeyListResponse(BaseModel):
+    keys: list[KeyItem] = Field(default_factory=list)
+    total: int = 0
+
+
+class UnitKeysSummaryResponse(BaseModel):
+    unit_id: str
+    total_keys: int = 0
+    available_count: int = 0
+    checked_out_count: int = 0
+    overdue_count: int = 0
+    lost_count: int = 0
+    rekey_pending_count: int = 0
+    total_rekey_cost: float = 0.0
+
+
+class KeyMetricsResponse(BaseModel):
+    total_keys: int = 0
+    master_keys_count: int = 0
+    available_count: int = 0
+    checked_out_count: int = 0
+    overdue_checkouts: int = 0
+    lost_count: int = 0
+    rekey_pending_count: int = 0
+    total_rekey_cost: float = 0.0
+
+
+class KeyDeleteResponse(BaseModel):
+    deleted: bool
+    id: str
