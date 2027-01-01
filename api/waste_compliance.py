@@ -476,3 +476,65 @@ def delete_waste_request(request_id: str) -> bool:
         cur = conn.execute("DELETE FROM waste_requests WHERE id = ?", (request_id,))
         conn.commit()
     return cur.rowcount > 0
+
+
+def log_waste_action(  # noqa: PLR0913, PLR0917
+    request_id: str,
+    action_date: str | None = None,
+    action_type: str = "pickup",
+    vendor_name: str = "",
+    volume_desc: str = "",
+    fee: float = 0.0,
+    notes: str = "",
+) -> dict[str, Any] | None:
+    """Record a hauler/disposal action log and roll up disposal fees onto the request."""
+    existing = get_waste_request(request_id)
+    if not existing:
+        return None
+    if fee < 0:
+        raise ValueError("fee cannot be negative")
+    log_id = _generate_log_id()
+    a_date = action_date.strip() if action_date and action_date.strip() else _today().isoformat()
+    now = _now_iso()
+    with _get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO waste_logs (
+                id, request_id, action_date, action_type, vendor_name,
+                volume_desc, fee, notes, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                log_id,
+                request_id,
+                a_date,
+                action_type.strip() or "pickup",
+                vendor_name.strip(),
+                volume_desc.strip(),
+                float(fee),
+                notes.strip(),
+                now,
+            ),
+        )
+        total_row = conn.execute(
+            "SELECT COALESCE(SUM(fee), 0.0) FROM waste_logs WHERE request_id = ?",
+            (request_id,),
+        ).fetchone()
+        new_total = float(total_row[0]) if total_row else 0.0
+        conn.execute(
+            "UPDATE waste_requests SET total_disposal_fee = ?, updated_at = ? WHERE id = ?",
+            (new_total, now, request_id),
+        )
+        conn.commit()
+    updated = get_waste_request(request_id)
+    if updated:
+        webhooks.dispatch_event(
+            "waste.log_added",
+            {
+                "request_id": request_id,
+                "log_id": log_id,
+                "unit_id": updated["unit_id"],
+                "total_disposal_fee": updated["total_disposal_fee"],
+            },
+        )
+    return updated
