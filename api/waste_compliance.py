@@ -138,4 +138,108 @@ def init_waste_tables() -> None:
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_waste_logs_request ON waste_logs(request_id)"
         )
+        _seed_default_waste_requests(conn)
         conn.commit()
+
+
+def _seed_default_waste_requests(conn: sqlite3.Connection) -> None:
+    """Seed deterministic waste/recycling requests and logs when empty."""
+    existing = conn.execute("SELECT COUNT(*) FROM waste_requests").fetchone()[0]
+    if existing >= MIN_SEEDED_REQUESTS:
+        return
+    now = _now_iso()
+    seeds = [
+        (
+            "wst_seed_01",
+            "unit_101",
+            WasteCategory.BULK_PICKUP.value,
+            WasteSeverity.LOW.value,
+            WasteStatus.SCHEDULED.value,
+            "Queen mattress and bed frame scheduled for curbside bulk pickup.",
+            "Resident (Unit 101)",
+            _date_offset_str(3),
+            "Metro Waste Haulers",
+            45.0,
+            0.0,
+            "",
+            None,
+        ),
+        (
+            "wst_seed_02",
+            "unit_102",
+            WasteCategory.CONTAMINATION.value,
+            WasteSeverity.HIGH.value,
+            WasteStatus.FINED.value,
+            "Non-recyclable bags placed in blue recycling bin after prior warning.",
+            "Porter Team",
+            _date_offset_str(-2),
+            "City Recycling Corp",
+            35.0,
+            50.0,
+            "First contamination fine assessed.",
+            None,
+        ),
+        (
+            "wst_seed_03",
+            "unit_201",
+            WasteCategory.MISSED_PICKUP.value,
+            WasteSeverity.MEDIUM.value,
+            WasteStatus.COMPLETED.value,
+            "Valet trash bag missed on Thursday route; picked up next morning.",
+            "Resident (Unit 201)",
+            _date_offset_str(-5),
+            "Valet Living",
+            0.0,
+            0.0,
+            "Cleared on follow-up morning route.",
+            _date_offset_str(-4),
+        ),
+    ]
+    conn.executemany(
+        """
+        INSERT OR IGNORE INTO waste_requests (
+            id, unit_id, category, severity, status, description, reported_by,
+            scheduled_date, hauler_name, total_disposal_fee, fine_amount,
+            resolution_notes, completed_at, session_id, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+        """,
+        [(*row, now, now) for row in seeds],
+    )
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO waste_logs (
+            id, request_id, action_date, action_type, vendor_name,
+            volume_desc, fee, notes, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            "wlg_seed_01",
+            "wst_seed_01",
+            _date_offset_str(-1),
+            "bulk_fee",
+            "Metro Waste Haulers",
+            "1 queen mattress + frame",
+            45.0,
+            "Pre-booked bulk disposal fee.",
+            now,
+        ),
+    )
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO waste_logs (
+            id, request_id, action_date, action_type, vendor_name,
+            volume_desc, fee, notes, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            "wlg_seed_02",
+            "wst_seed_02",
+            _date_offset_str(-2),
+            "sorting_fee",
+            "City Recycling Corp",
+            "2 contaminated bins",
+            35.0,
+            "Manual sorting surcharge.",
+            now,
+        ),
+    )
