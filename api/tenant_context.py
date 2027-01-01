@@ -18,6 +18,7 @@ from api import (
     evictions,
     incidents,
     insurance,
+    keys,
     leasing_crm,
     move_logistics,
     owner_portal,
@@ -1613,6 +1614,10 @@ def build_tenant_rag_context(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917
     if resolved_unit_id:
         pest_summary = pest_control.get_unit_pest_summary(resolved_unit_id)
 
+    keys_summary: dict[str, Any] | None = None
+    if resolved_unit_id:
+        keys_summary = keys.get_unit_keys_summary(resolved_unit_id)
+
     if (
         not tenant
         and not unit
@@ -1786,6 +1791,12 @@ def build_tenant_rag_context(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917
         if lines:
             lines.append("")
         lines.extend(pest_lines)
+
+    key_lines = _format_key_lines(keys_summary)
+    if key_lines:
+        if lines:
+            lines.append("")
+        lines.extend(key_lines)
 
     return "\n".join(lines)
 
@@ -2276,6 +2287,42 @@ def _extract_pest_vars(pest_summary: dict[str, Any] | None) -> dict[str, str]:
     return vars_dict
 
 
+def _format_key_lines(keys_summary: dict[str, Any] | None) -> list[str]:
+    """Format unit physical key & lockbox summary for conversational RAG grounding."""
+    if not keys_summary or not keys_summary.get("total_keys"):
+        return []
+    lines = ["[UNIT KEYS & LOCKBOXES]"]
+    lines.append(
+        f"Total Keys: {keys_summary.get('total_keys', 0)} "
+        f"| Available: {keys_summary.get('available_count', 0)} "
+        f"| Checked Out: {keys_summary.get('checked_out_count', 0)} "
+        f"| Overdue: {keys_summary.get('overdue_count', 0)} "
+        f"| Lost: {keys_summary.get('lost_count', 0)} "
+        f"| Rekey Pending: {keys_summary.get('rekey_pending_count', 0)}"
+    )
+    lines.append("[END UNIT KEYS & LOCKBOXES]")
+    return lines
+
+
+def _extract_key_vars(keys_summary: dict[str, Any] | None) -> dict[str, str]:
+    """Extract physical key & lockbox template macro variables."""
+    vars_dict: dict[str, str] = {
+        "key_total_count": "0",
+        "key_checked_out_count": "0",
+        "key_overdue_count": "0",
+        "key_lost_count": "0",
+        "key_rekey_pending_count": "0",
+    }
+    if not keys_summary:
+        return vars_dict
+    vars_dict["key_total_count"] = str(keys_summary.get("total_keys", 0))
+    vars_dict["key_checked_out_count"] = str(keys_summary.get("checked_out_count", 0))
+    vars_dict["key_overdue_count"] = str(keys_summary.get("overdue_count", 0))
+    vars_dict["key_lost_count"] = str(keys_summary.get("lost_count", 0))
+    vars_dict["key_rekey_pending_count"] = str(keys_summary.get("rekey_pending_count", 0))
+    return vars_dict
+
+
 def _extract_transfer_vars(transfer_summary: dict[str, Any] | None) -> dict[str, str]:
     """Extract resident unit transfer and waitlist macro variables."""
     vars_dict: dict[str, str] = {
@@ -2634,5 +2681,10 @@ def extract_tenant_macro_variables(  # noqa: PLR0912, PLR0915
     if resolved_unit_id:
         t_pest_summary = pest_control.get_unit_pest_summary(resolved_unit_id)
     variables.update(_extract_pest_vars(t_pest_summary))
+
+    t_keys_summary: dict[str, Any] | None = None
+    if resolved_unit_id:
+        t_keys_summary = keys.get_unit_keys_summary(resolved_unit_id)
+    variables.update(_extract_key_vars(t_keys_summary))
 
     return variables
